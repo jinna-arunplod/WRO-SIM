@@ -3,23 +3,23 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
-<title>EV3 WRO Simulator Pro</title>
+<title>WRO Sim — Measure &amp; Plan</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root {
   --bg: #0f172a;
   --panel: rgba(15,23,42,0.96);
-  --glass-bg: rgba(30,41,59,0.75);
   --glass-border: rgba(255,255,255,0.09);
   --accent: #3b82f6;
   --accent2: #f97316;
   --accent3: #22c55e;
+  --purple: #a78bfa;
   --danger: #ef4444;
   --text: #f1f5f9;
   --muted: #64748b;
-  --sidebar: 320px;
-  --left: 280px;
+  --left: 300px;
+  --right: 320px;
 }
 * { margin:0; padding:0; box-sizing:border-box; }
 body { font-family:'Inter',sans-serif; background:var(--bg); color:var(--text); height:100vh; overflow:hidden; display:flex; flex-direction:column; }
@@ -29,16 +29,25 @@ body { font-family:'Inter',sans-serif; background:var(--bg); color:var(--text); 
   height:52px; flex-shrink:0;
   background:rgba(15,23,42,0.98);
   border-bottom:1px solid var(--glass-border);
-  display:flex; align-items:center; gap:12px; padding:0 16px;
+  display:flex; align-items:center; gap:14px; padding:0 16px;
   backdrop-filter:blur(20px); z-index:300;
 }
 .brand { font-weight:700; font-size:16px; background:linear-gradient(90deg,#60a5fa,#a78bfa); -webkit-background-clip:text; -webkit-text-fill-color:transparent; white-space:nowrap; }
-.brand sup { font-size:9px; color:#64748b; }
+.brand sup { font-size:9px; color:#64748b; -webkit-text-fill-color:#64748b; }
 .sep { width:1px; height:28px; background:var(--glass-border); flex-shrink:0; }
+
+.main-tabs { display:flex; gap:4px; background:rgba(255,255,255,.04); border:1px solid var(--glass-border); border-radius:10px; padding:3px; }
+.main-tab {
+  border:none; background:none; color:var(--muted); cursor:pointer; font-weight:600; font-size:12.5px;
+  padding:7px 16px; border-radius:8px; transition:all .2s; display:flex; align-items:center; gap:6px;
+}
+.main-tab.active { background:var(--accent); color:#fff; box-shadow:0 0 12px rgba(59,130,246,.4); }
+.main-tab:not(.active):hover { background:rgba(255,255,255,.06); color:var(--text); }
+
 .status-pill {
   display:flex; align-items:center; gap:6px;
   background:rgba(255,255,255,0.04); border:1px solid var(--glass-border);
-  border-radius:20px; padding:4px 12px; font-size:11px; font-family:'JetBrains Mono',monospace;
+  border-radius:20px; padding:4px 12px; font-size:11px; font-family:'JetBrains Mono',monospace; color:var(--muted);
 }
 .dot { width:7px; height:7px; border-radius:50%; background:var(--muted); transition:all .3s; }
 .dot.run { background:var(--accent3); box-shadow:0 0 8px var(--accent3); animation:blink 1s infinite; }
@@ -46,12 +55,11 @@ body { font-family:'Inter',sans-serif; background:var(--bg); color:var(--text); 
 .dot.err  { background:var(--danger); }
 @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
 .topbar-right { margin-left:auto; display:flex; gap:8px; align-items:center; }
-.coord-display { font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--muted); background:rgba(255,255,255,0.03); border:1px solid var(--glass-border); padding:4px 10px; border-radius:6px; }
 
 /* Buttons */
 .btn {
   border:none; border-radius:8px; cursor:pointer; font-family:'Inter',sans-serif; font-weight:600; font-size:12px;
-  padding:7px 14px; transition:all .2s; display:inline-flex; align-items:center; gap:5px;
+  padding:7px 14px; transition:all .2s; display:inline-flex; align-items:center; gap:5px; white-space:nowrap;
 }
 .btn-primary { background:var(--accent); color:#fff; }
 .btn-primary:hover { background:#2563eb; box-shadow:0 0 14px rgba(59,130,246,.4); }
@@ -63,37 +71,56 @@ body { font-family:'Inter',sans-serif; background:var(--bg); color:var(--text); 
 .btn-danger:hover { background:rgba(239,68,68,.25); }
 .btn-ghost { background:rgba(255,255,255,.05); color:var(--muted); border:1px solid var(--glass-border); }
 .btn-ghost:hover { background:rgba(255,255,255,.1); color:var(--text); }
+.btn-ghost.active { background:rgba(59,130,246,.18); color:#60a5fa; border-color:rgba(59,130,246,.3); }
 .btn-sm { padding:5px 10px; font-size:11px; }
 .btn-icon { width:34px; height:34px; padding:0; border-radius:8px; display:grid; place-items:center; }
+.btn:disabled { opacity:.4; cursor:not-allowed; }
 
-/* ── MAIN LAYOUT ── */
-.main { flex:1; display:flex; overflow:hidden; }
+/* ── VIEWS ── */
+.view { display:none; flex:1; overflow:hidden; }
+.view.active { display:flex; }
 
-/* ── LEFT PANEL ── */
-.left-panel {
-  width:var(--left); flex-shrink:0;
-  background:var(--panel); border-right:1px solid var(--glass-border);
-  display:flex; flex-direction:column; overflow:hidden;
+/* ── LEFT / RIGHT PANELS ── */
+.left-panel, .right-panel {
+  flex-shrink:0; background:var(--panel); display:flex; flex-direction:column; overflow-y:auto;
 }
-.panel-tabs { display:flex; border-bottom:1px solid var(--glass-border); }
-.tab-btn {
-  flex:1; padding:10px 4px; text-align:center; font-size:11px; font-weight:600;
-  color:var(--muted); border:none; background:none; cursor:pointer; transition:all .2s;
-  letter-spacing:.5px; text-transform:uppercase;
-}
-.tab-btn.active { color:var(--accent); border-bottom:2px solid var(--accent); }
-.tab-pane { display:none; flex-direction:column; flex:1; overflow-y:auto; padding:14px; gap:12px; }
-.tab-pane.active { display:flex; }
+.left-panel { width:var(--left); border-right:1px solid var(--glass-border); }
+.right-panel { width:var(--right); border-left:1px solid var(--glass-border); }
 
-/* ── PANEL RESIZER ── */
-.panel-resizer {
-  width:6px; flex-shrink:0; background:var(--panel);
-  border-right:1px solid var(--glass-border);
-  cursor:col-resize; transition:background 0.2s; z-index:200;
+.section { padding:14px; border-bottom:1px solid var(--glass-border); }
+.section-last { padding:14px; flex:1; display:flex; flex-direction:column; gap:10px; min-height:0; }
+.section-title {
+  font-size:10px; text-transform:uppercase; letter-spacing:1.5px;
+  color:var(--muted); font-weight:600; margin-bottom:10px;
+  display:flex; align-items:center; justify-content:space-between;
 }
-.panel-resizer:hover, .panel-resizer.dragging { background:rgba(59,130,246,.3); }
+.hint { font-size:11px; color:var(--muted); line-height:1.5; }
+.form-row { display:flex; gap:8px; }
+.form-col { flex:1; }
+label.lbl { display:block; font-size:11px; color:var(--muted); margin-bottom:3px; }
+input[type=number], input[type=text], select, textarea {
+  width:100%; background:rgba(255,255,255,.04); border:1px solid var(--glass-border);
+  color:var(--text); padding:7px 10px; border-radius:8px; font-size:12px;
+  font-family:'Inter',sans-serif; outline:none; transition:border-color .2s;
+}
+input:focus, select:focus, textarea:focus { border-color:var(--accent); background:rgba(255,255,255,.07); }
+select option { background:#1e293b; color:var(--text); }
+
+/* Collapsible panel blocks */
+.panel-block { border-bottom:1px solid var(--glass-border); }
+.panel-block-head {
+  display:flex; align-items:center; justify-content:space-between; cursor:pointer;
+  padding:14px; user-select:none;
+}
+.panel-block-head:hover { background:rgba(255,255,255,.03); }
+.panel-block-title { font-size:10px; text-transform:uppercase; letter-spacing:1.5px; color:var(--muted); font-weight:600; }
+.panel-block-chev { font-size:10px; color:var(--muted); transition:transform .2s; }
+.panel-block.open .panel-block-chev { transform:rotate(90deg); }
+.panel-block-body { display:none; padding:0 14px 14px; flex-direction:column; gap:10px; }
+.panel-block.open .panel-block-body { display:flex; }
 
 /* ── CANVAS AREA ── */
+.canvas-stage-wrap { flex:1; display:flex; flex-direction:column; overflow:hidden; }
 .canvas-stage {
   flex:1; position:relative; overflow:hidden;
   background:radial-gradient(circle at 50% 50%, #1e293b 0%, #0f172a 100%);
@@ -104,8 +131,14 @@ body { font-family:'Inter',sans-serif; background:var(--bg); color:var(--text); 
   background-image:radial-gradient(circle, rgba(51,65,85,.8) 1px, transparent 1px);
   background-size:24px 24px;
 }
-#simCanvas { position:absolute; top:0; left:0; display:block; }
-#trailCanvas { position:absolute; top:0; left:0; display:block; pointer-events:none; }
+.canvas-stage canvas.layer { position:absolute; top:0; left:0; display:block; }
+
+/* Run bar (Plan tab only) */
+.run-bar {
+  flex-shrink:0; display:flex; align-items:center; gap:8px; padding:8px 14px;
+  background:rgba(15,23,42,0.9); border-bottom:1px solid var(--glass-border);
+}
+.run-bar .slider-row { margin-left:auto; }
 
 /* Floating toolbar */
 .float-toolbar {
@@ -146,34 +179,21 @@ body { font-family:'Inter',sans-serif; background:var(--bg); color:var(--text); 
   padding:4px 10px; border-radius:6px; backdrop-filter:blur(8px);
 }
 
-/* ── RIGHT PANEL ── */
-.right-panel {
-  width:var(--sidebar); flex-shrink:0;
-  background:var(--panel); border-left:1px solid var(--glass-border);
-  display:flex; flex-direction:column; overflow:hidden;
+/* Drop zone */
+.drop-zone {
+  border:2px dashed rgba(59,130,246,.3); border-radius:10px;
+  padding:14px; text-align:center; cursor:pointer;
+  transition:all .2s; color:var(--muted); font-size:12px;
+}
+.drop-zone:hover { border-color:var(--accent); background:rgba(59,130,246,.06); color:var(--text); }
+
+/* Scale info box */
+.scale-info-box {
+  background:rgba(59,130,246,.07); border:1px solid rgba(59,130,246,.2);
+  border-radius:8px; padding:8px 10px; font-size:11px; color:var(--muted); line-height:1.5;
 }
 
-/* ── SHARED PANEL STYLES ── */
-.section { padding:14px; border-bottom:1px solid var(--glass-border); }
-.section-last { padding:14px; flex:1; display:flex; flex-direction:column; gap:10px; min-height:0; }
-.section-title {
-  font-size:10px; text-transform:uppercase; letter-spacing:1.5px;
-  color:var(--muted); font-weight:600; margin-bottom:10px;
-  display:flex; align-items:center; justify-content:space-between;
-}
-.form-row { display:flex; gap:8px; }
-.form-col { flex:1; }
-label.lbl { display:block; font-size:11px; color:var(--muted); margin-bottom:3px; }
-input[type=number], input[type=text], select, textarea {
-  width:100%; background:rgba(255,255,255,.04); border:1px solid var(--glass-border);
-  color:var(--text); padding:7px 10px; border-radius:8px; font-size:12px;
-  font-family:'Inter',sans-serif; outline:none; transition:border-color .2s;
-}
-input:focus, select:focus, textarea:focus { border-color:var(--accent); background:rgba(255,255,255,.07); }
-select option { background:#1e293b; color:var(--text); }
-textarea { font-family:'JetBrains Mono',monospace; font-size:11px; line-height:1.7; resize:none; white-space: pre; }
-
-/* Sensor cards */
+/* Sensor / motor cards */
 .sensor-card {
   background:rgba(255,255,255,.03); border:1px solid var(--glass-border);
   border-radius:10px; padding:10px; margin-bottom:8px;
@@ -181,12 +201,12 @@ textarea { font-family:'JetBrains Mono',monospace; font-size:11px; line-height:1
 .sensor-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
 .sensor-name { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:1px; }
 .sensor-port { font-size:10px; font-family:'JetBrains Mono',monospace; background:rgba(59,130,246,.15); color:#60a5fa; padding:1px 6px; border-radius:4px; }
-.sensor-val { font-family:'JetBrains Mono',monospace; font-size:18px; font-weight:600; color:var(--text); }
+.sensor-val { font-family:'JetBrains Mono',monospace; font-size:16px; font-weight:600; color:var(--text); }
 .sensor-bar { height:3px; background:rgba(255,255,255,.08); border-radius:2px; margin-top:7px; overflow:hidden; }
 .sensor-fill { height:100%; border-radius:2px; transition:width .12s; }
 .color-pill { height:14px; border-radius:5px; margin-top:6px; border:1px solid var(--glass-border); transition:background .1s; }
+.empty-hint { font-size:11px; color:var(--muted); text-align:center; padding:10px 0; }
 
-/* Motor card */
 .motor-card {
   background:rgba(255,255,255,.03); border:1px solid var(--glass-border);
   border-radius:10px; padding:10px; margin-bottom:8px;
@@ -195,8 +215,8 @@ textarea { font-family:'JetBrains Mono',monospace; font-size:11px; line-height:1
 .motor-port { width:32px; height:32px; border-radius:8px; background:rgba(255,255,255,.06); display:grid; place-items:center; font-weight:700; font-size:14px; color:var(--accent); flex-shrink:0; }
 .motor-info { flex:1; }
 .motor-label { font-size:10px; color:var(--muted); letter-spacing:.5px; }
-.motor-val { font-family:'JetBrains Mono',monospace; font-size:18px; font-weight:600; }
-.motor-spin { font-size:20px; transition:all .1s; }
+.motor-val { font-family:'JetBrains Mono',monospace; font-size:16px; font-weight:600; }
+.motor-spin { font-size:18px; transition:transform .1s linear; }
 
 /* Console */
 .console {
@@ -205,103 +225,32 @@ textarea { font-family:'JetBrains Mono',monospace; font-size:11px; line-height:1
   border-radius:10px; padding:8px; font-family:'JetBrains Mono',monospace; font-size:11px; line-height:1.7;
 }
 .log-row { display:flex; gap:8px; }
-.log-t { color:var(--muted); flex-shrink:0; }
 .log-inf { color:var(--accent3); }
 .log-wrn { color:var(--accent2); }
 .log-err { color:var(--danger); }
 .log-bot { color:#a78bfa; }
 
-/* EV3 import area */
-.ev3-drop {
-  border:2px dashed rgba(59,130,246,.3); border-radius:10px;
-  padding:16px; text-align:center; cursor:pointer;
-  transition:all .2s; color:var(--muted); font-size:12px;
+/* Measurement list */
+.meas-list { display:flex; flex-direction:column; gap:6px; }
+.meas-row {
+  display:flex; align-items:center; gap:8px;
+  background:rgba(255,255,255,.03); border:1px solid var(--glass-border);
+  border-radius:8px; padding:8px 10px;
 }
-.ev3-drop:hover, .ev3-drop.over { border-color:var(--accent); background:rgba(59,130,246,.06); color:var(--text); }
-.ev3-programs { margin-top:8px; display:flex; flex-direction:column; gap:4px; max-height:140px; overflow-y:auto; }
-.ev3-prog-item {
-  display:flex; align-items:center; gap:8px; background:rgba(255,255,255,.04);
-  border:1px solid var(--glass-border); border-radius:7px; padding:7px 10px; cursor:pointer; transition:all .2s;
-}
-.ev3-prog-item:hover { border-color:var(--accent); background:rgba(59,130,246,.08); }
-.ev3-prog-item.active { border-color:var(--accent); background:rgba(59,130,246,.15); }
-.prog-icon { font-size:16px; }
-.prog-name { font-size:12px; font-weight:500; flex:1; }
-.prog-badge { font-size:9px; background:rgba(59,130,246,.2); color:#60a5fa; padding:2px 5px; border-radius:4px; font-family:'JetBrains Mono',monospace; }
+.meas-icon { font-size:14px; flex-shrink:0; }
+.meas-body { flex:1; min-width:0; }
+.meas-label { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; }
+.meas-val { font-family:'JetBrains Mono',monospace; font-size:13px; font-weight:600; color:var(--text); }
+.meas-del { font-size:13px; color:var(--muted); cursor:pointer; padding:2px 6px; border-radius:4px; transition:all .15s; }
+.meas-del:hover { color:var(--danger); background:rgba(239,68,68,.1); }
 
-/* Speed slider */
-.slider-row { display:flex; align-items:center; gap:8px; }
-.slider-row label { font-size:11px; color:var(--muted); white-space:nowrap; }
-input[type=range] { flex:1; accent-color:var(--accent); cursor:pointer; }
-.slider-val { font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--accent); min-width:28px; }
-
-/* Robot configurator visual */
-.robot-diagram {
-  position:relative; width:100%; height:90px;
-  background:rgba(0,0,0,.25); border:1px solid var(--glass-border);
-  border-radius:10px; margin-bottom:10px; overflow:hidden;
-}
-.robot-diagram canvas { display:block; }
-
-::-webkit-scrollbar { width:4px; height:4px; }
-::-webkit-scrollbar-track { background:transparent; }
-::-webkit-scrollbar-thumb { background:rgba(255,255,255,.12); border-radius:2px; }
-
-/* Scale info box */
-.scale-info-box {
-  background:rgba(59,130,246,.07); border:1px solid rgba(59,130,246,.2);
-  border-radius:8px; padding:8px 10px; font-size:11px; color:var(--muted); line-height:1.5;
-}
-.scale-chip {
-  display:inline-block; background:rgba(34,197,94,.15); color:var(--accent3);
-  border-radius:4px; padding:1px 6px; font-family:'JetBrains Mono',monospace; font-size:10px;
-}
-
-/* EV3 module tree */
-.ev3-tree { display:flex; flex-direction:column; gap:2px; max-height:220px; overflow-y:auto; }
-.ev3-module {
-  display:flex; flex-direction:column; flex-shrink:0;
-  background:rgba(255,255,255,.03); border:1px solid var(--glass-border); border-radius:8px;
-  overflow:hidden; transition:all .2s;
-}
-.ev3-module-header {
-  display:flex; align-items:center; gap:6px; padding:6px 8px; cursor:pointer;
-  transition:background .15s;
-}
-.ev3-module-header:hover { background:rgba(59,130,246,.1); }
-.ev3-module-header.active { background:rgba(59,130,246,.18); }
-.ev3-module-expand { font-size:10px; color:var(--muted); transition:transform .2s; }
-.ev3-module-expand.open { transform:rotate(90deg); }
-.ev3-module-name { font-size:12px; font-weight:600; flex:1; }
-.ev3-module-badge { font-size:9px; background:rgba(59,130,246,.2); color:#60a5fa; padding:2px 5px; border-radius:4px; font-family:'JetBrains Mono',monospace; }
-.ev3-module-children { display:none; padding:0 8px 6px 20px; gap:2px; flex-direction:column; }
-.ev3-module-children.open { display:flex; }
-.ev3-child-item {
-  display:flex; align-items:center; gap:6px; padding:4px 8px; cursor:pointer;
-  border-radius:6px; transition:background .15s;
-}
-.ev3-child-item:hover { background:rgba(255,255,255,.06); }
-.ev3-child-item.active { background:rgba(34,197,94,.15); }
-.ev3-child-icon { font-size:11px; color:var(--muted); }
-.ev3-child-name { font-size:11px; flex:1; }
-.ev3-child-badge { font-size:9px; background:rgba(255,255,255,.06); color:var(--muted); padding:1px 5px; border-radius:3px; font-family:'JetBrains Mono',monospace; }
-.ev3-run-btn {
-  background:var(--accent3); color:#0f172a; border:none; border-radius:5px;
-  padding:2px 8px; font-size:10px; font-weight:700; cursor:pointer;
-  transition:all .15s; flex-shrink:0;
-}
-.ev3-run-btn:hover { background:#16a34a; }
-
-/* ─────── ROBOT BUILDER TAB ─────── */
-.rb-layout { display:flex; flex-direction:column; gap:10px; }
+/* Robot builder mini widget */
 .rb-canvas-wrap {
-  position:relative; width:100%; aspect-ratio:1;
+  position:relative; width:100%; aspect-ratio:1.3;
   background:rgba(0,0,0,.3); border:1px solid var(--glass-border);
-  border-radius:12px; overflow:hidden; cursor:default;
-  min-height:200px; max-height:232px;
+  border-radius:12px; overflow:hidden; min-height:150px; max-height:190px;
 }
 #rbCanvas { display:block; width:100%; height:100%; }
-.rb-palette-title { font-size:10px; color:var(--muted); letter-spacing:1px; text-transform:uppercase; font-weight:600; margin-bottom:6px; }
 .rb-palette { display:flex; flex-wrap:wrap; gap:6px; }
 .rb-chip {
   display:flex; align-items:center; gap:5px; padding:5px 9px;
@@ -312,35 +261,35 @@ input[type=range] { flex:1; accent-color:var(--accent); cursor:pointer; }
 .rb-chip:hover { border-color:var(--accent); background:rgba(59,130,246,.1); }
 .rb-chip:active { cursor:grabbing; transform:scale(.97); }
 .rb-chip-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
-.rb-hint { font-size:10px; color:var(--muted); text-align:center; margin-top:3px; }
-.rb-comp-list { display:flex; flex-direction:column; gap:4px; max-height:180px; overflow-y:auto; }
+.rb-hint { font-size:10px; color:var(--muted); text-align:center; }
+.rb-comp-list { display:flex; flex-direction:column; gap:4px; max-height:150px; overflow-y:auto; }
 .rb-comp-row {
   display:flex; align-items:center; gap:8px;
   background:rgba(255,255,255,.03); border:1px solid var(--glass-border);
   border-radius:8px; padding:6px 9px;
 }
-.rb-comp-icon { font-size:14px; flex-shrink:0; }
 .rb-comp-name { font-size:11px; font-weight:600; flex:1; }
-.rb-comp-port {
-  font-size:10px; font-family:'JetBrains Mono',monospace;
-  background:rgba(59,130,246,.15); color:#60a5fa; padding:1px 6px; border-radius:4px; cursor:pointer;
-}
-.rb-comp-role { font-size:10px; color:var(--muted); cursor:pointer; background:rgba(255,255,255,.05); border:1px solid var(--glass-border); border-radius:4px; padding:1px 5px; }
+.rb-comp-port { font-size:10px; font-family:'JetBrains Mono',monospace; background:rgba(59,130,246,.15); color:#60a5fa; padding:1px 6px; border-radius:4px; }
 .rb-comp-del { font-size:12px; color:var(--muted); cursor:pointer; padding:1px 5px; border-radius:4px; transition:all .15s; }
 .rb-comp-del:hover { color:var(--danger); background:rgba(239,68,68,.1); }
 .rb-motor-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
 .rb-motor-port-btn {
   display:flex; flex-direction:column; align-items:center; gap:3px;
   padding:8px 6px; border-radius:9px; border:1px solid var(--glass-border);
-  background:rgba(255,255,255,.03); cursor:pointer; transition:all .2s;
+  background:rgba(255,255,255,.03);
 }
-.rb-motor-port-btn:hover { border-color:var(--accent); background:rgba(59,130,246,.08); }
 .rb-motor-port-btn.has-motor { border-color:rgba(34,197,94,.4); background:rgba(34,197,94,.07); }
 .rb-motor-port-btn.drive { border-color:rgba(59,130,246,.5); background:rgba(59,130,246,.1); }
 .rb-motor-lbl { font-size:13px; font-weight:700; color:var(--accent); font-family:'JetBrains Mono',monospace; }
 .rb-motor-role-sel { width:100%; background:transparent; border:none; color:var(--text); font-size:10px; text-align:center; outline:none; cursor:pointer; }
 
-/* Active start-place mode */
+/* Mission object list */
+.obj-list { display:flex; flex-direction:column; gap:6px; max-height:220px; overflow-y:auto; }
+.obj-row { display:flex; align-items:center; gap:8px; background:rgba(255,255,255,.03); border:1px solid var(--glass-border); border-radius:8px; padding:6px 8px; }
+.obj-swatch { width:16px; height:16px; border-radius:4px; flex-shrink:0; border:1px solid rgba(255,255,255,.2); }
+.obj-row input[type=text] { flex:1; padding:4px 7px; font-size:11px; }
+
+/* Active place-robot mode */
 body.place-mode .canvas-stage { cursor:cell !important; }
 body.place-mode .canvas-stage::after {
   content:'CLICK TO PLACE ROBOT START'; position:absolute; bottom:60px; left:50%; transform:translateX(-50%);
@@ -348,398 +297,298 @@ body.place-mode .canvas-stage::after {
   font-size:12px; font-weight:600; letter-spacing:1px; z-index:200; pointer-events:none;
 }
 
-/* ─────── SCRATCH BLOCKS ─────── */
-.logic-block-src {
-  padding:6px 8px; border-radius:6px; color:#fff; font-size:11px; font-weight:600;
-  cursor:grab; user-select:none; box-shadow:0 2px 0 rgba(0,0,0,0.2);
-  transition:transform 0.1s; text-align:center; white-space:nowrap;
-}
-.logic-block-src:active { cursor:grabbing; transform:translateY(2px); box-shadow:none; }
+/* Speed slider */
+.slider-row { display:flex; align-items:center; gap:8px; }
+.slider-row label { font-size:11px; color:var(--muted); white-space:nowrap; }
+input[type=range] { flex:1; accent-color:var(--accent); cursor:pointer; width:90px; }
+.slider-val { font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--accent); min-width:28px; }
 
+/* Scratch-style logic blocks */
+.logic-palette { display:flex; flex-wrap:wrap; gap:6px; }
+.logic-block-src {
+  padding:6px 9px; border-radius:6px; color:#fff; font-size:11px; font-weight:600;
+  cursor:grab; user-select:none; box-shadow:0 2px 0 rgba(0,0,0,0.2);
+}
+.logic-block-src:active { cursor:grabbing; }
+.logic-workspace {
+  background:rgba(0,0,0,0.2); border:2px dashed rgba(255,255,255,0.1); border-radius:8px;
+  padding:10px; overflow-y:auto; display:flex; flex-direction:column; gap:4px;
+  max-height:280px; min-height:100px;
+}
 .logic-block {
-  display:inline-flex; align-items:center; gap:6px; padding:6px 8px 6px 12px;
+  display:inline-flex; align-items:center; gap:6px; padding:6px 8px; flex-wrap:wrap;
   border-radius:6px; color:#fff; font-size:11px; font-weight:600; cursor:grab;
   box-shadow:inset 0 1px 0 rgba(255,255,255,0.2), 0 2px 4px rgba(0,0,0,0.3);
-  position:relative; transition:all 0.1s; user-select:none;
 }
-.logic-block:active { cursor:grabbing; }
-.logic-block.fixed { cursor:default; box-shadow:inset 0 1px 0 rgba(255,255,255,0.2), 0 2px 0 rgba(0,0,0,0.3); }
-
-/* Interlocking bump (top) and notch (bottom) */
-.logic-block:not(.fixed)::before {
-  content:''; position:absolute; top:-4px; left:12px; width:12px; height:4px;
-  background:inherit; border-radius:3px 3px 0 0;
-}
-.logic-block:not(:last-child)::after {
-  content:''; position:absolute; bottom:-4px; left:12px; width:12px; height:4px;
-  background:rgba(0,0,0,0.2); border-radius:0 0 3px 3px; z-index:1;
-}
-
-.lb-input {
-  width:40px; background:rgba(0,0,0,0.2); border:1px solid rgba(0,0,0,0.4);
+.logic-block.fixed { cursor:default; }
+input.lb-input {
+  width:44px; background:rgba(0,0,0,0.2); border:1px solid rgba(0,0,0,0.4);
   color:#fff; border-radius:10px; padding:2px 6px; font-size:10px; font-family:'JetBrains Mono',monospace;
-  text-align:center; outline:none; transition:background 0.2s;
+  text-align:center; outline:none;
 }
-.lb-input:focus { background:rgba(255,255,255,0.1); border-color:#fff; }
-
-.lb-select {
-  background:rgba(0,0,0,0.2); border:1px solid rgba(0,0,0,0.4);
-  color:#fff; border-radius:10px; padding:2px 4px; font-size:10px;
-  outline:none; cursor:pointer;
-}
+select.lb-select { width:auto; background:rgba(0,0,0,0.2); border:1px solid rgba(0,0,0,0.4); color:#fff; border-radius:10px; padding:2px 4px; font-size:10px; outline:none; cursor:pointer; }
 .lb-select option { background:#334155; }
-
-.lb-del {
-  margin-left:auto; font-size:12px; cursor:pointer; opacity:0.6; padding:0 4px;
-}
+.lb-del { margin-left:auto; font-size:12px; cursor:pointer; opacity:0.6; padding:0 4px; }
 .lb-del:hover { opacity:1; color:#fca5a5; }
+.drag-over-indicator { border-color:#fcd34d !important; }
 
-.drag-over-indicator { border-top:3px solid #fcd34d !important; padding-top:4px !important; }
+::-webkit-scrollbar { width:4px; height:4px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:rgba(255,255,255,.12); border-radius:2px; }
 </style>
 </head>
 <body>
 
 <!-- ═══ TOP BAR ═══ -->
 <div class="topbar">
-  <div class="brand">EV3 WRO Simulator <sup>PRO</sup></div>
+  <div class="brand">WRO Sim <sup>STUDIO</sup></div>
   <div class="sep"></div>
-  <div class="status-pill">
-    <div class="dot" id="statusDot"></div>
-    <span id="statusText" style="font-size:11px;">IDLE</span>
+  <div class="main-tabs">
+    <button class="main-tab active" id="mtMeasure" onclick="switchView('measure')">📏 Measure</button>
+    <button class="main-tab" id="mtPlan" onclick="switchView('plan')">🤖 Plan Mission</button>
   </div>
-  <div class="sep"></div>
-  <span id="timeTag" style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);">T: 0.00s</span>
-  <span id="distTag" style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);">D: 0mm</span>
   <div class="topbar-right">
-    <div class="coord-display" id="coordDisplay">X:— Y:— θ:—°</div>
-    <button class="btn btn-ghost btn-sm" onclick="resetRobot()">↺ Reset</button>
-    <button class="btn btn-ghost btn-sm" onclick="clearTrail()">Clear Trail</button>
-    <button class="btn btn-warning btn-sm" id="placeBtn" onclick="togglePlaceMode()">📍 Place Robot</button>
-    <button class="btn btn-success" id="runBtn" onclick="toggleRun()">▶ RUN</button>
-    <button class="btn btn-primary btn-sm" id="runHereBtn" onclick="startSim(true)">▶ RUN FROM HERE</button>
-    <button class="btn btn-danger btn-sm" id="stopBtn" style="display:none" onclick="stopSim()">■ STOP</button>
-    <button class="btn btn-ghost btn-sm" onclick="toggleRightPanel()">📊 Live Panel</button>
+    <div class="status-pill">
+      <div class="dot" id="statusDot"></div>
+      <span id="statusText">IDLE</span>
+      <span id="timeTag">T: 0.00s</span>
+      <span id="distTag">D: 0cm</span>
+    </div>
   </div>
 </div>
 
-<!-- ═══ MAIN ═══ -->
-<div class="main">
+<!-- ═══════════════════════════ MEASURE VIEW ═══════════════════════════ -->
+<div class="view active" id="viewMeasure">
 
-  <!-- ═══ LEFT PANEL ═══ -->
   <div class="left-panel">
-    <div class="panel-tabs">
-      <button class="tab-btn active" onclick="switchTab('code')">Code</button>
-      <button class="tab-btn" onclick="switchTab('ev3')">EV3 File</button>
-      <button class="tab-btn" onclick="switchTab('robot')">Settings</button>
-      <button class="tab-btn" onclick="switchTab('builder')">Builder</button>
+    <div class="section">
+      <div class="section-title">🗺 Mat &amp; Scale</div>
+      <div class="drop-zone" id="measDrop" onclick="document.getElementById('measMatInput').click()">
+        <div style="font-size:22px;margin-bottom:4px;">🖼</div>
+        <div style="font-weight:600;font-size:12px;">Drop or click to load mat image</div>
+        <input type="file" id="measMatInput" accept="image/*" hidden onchange="loadMat(event)">
+      </div>
+      <div class="scale-info-box" id="scaleInfoBox" style="margin-top:8px;">Load a mat image, then set its real dimensions below.</div>
+      <div class="form-row" style="margin-top:8px;">
+        <div class="form-col"><label class="lbl">Mat Width (cm)</label><input type="number" id="cfgMatWcm" value="236" min="10" max="1000" step="1" oninput="recalcScale()"></div>
+        <div class="form-col"><label class="lbl">Mat Height (cm)</label><input type="number" id="cfgMatHcm" value="114" min="10" max="1000" step="1" oninput="recalcScale()"></div>
+      </div>
+      <div id="scaleReadout" style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--accent);margin-top:6px;padding:4px 8px;background:rgba(59,130,246,.07);border-radius:6px;display:none;"></div>
+    </div>
+    <div class="section">
+      <div class="section-title">How To Measure</div>
+      <div class="hint">
+        <b>📏 Distance</b> — drag between two points on the mat.<br><br>
+        <b>📐 Angle</b> — click a start point, then the vertex, then the end point to measure the angle between them.<br><br>
+        Every measurement is saved to the list on the right so you can reference it while planning your mission.
+      </div>
+    </div>
+  </div>
+
+  <div class="canvas-stage-wrap">
+    <div class="canvas-stage" id="measureStage">
+      <div class="canvas-dots"></div>
+      <canvas id="measureCanvas" class="layer"></canvas>
+
+      <div class="float-toolbar">
+        <button class="tool-btn active" id="mBtnPan" onclick="setMTool('pan')">✥<div class="tool-tip">Pan</div></button>
+        <button class="tool-btn" id="mBtnDistance" onclick="setMTool('distance')">📏<div class="tool-tip">Measure Distance</div></button>
+        <button class="tool-btn" id="mBtnAngle" onclick="setMTool('angle')">📐<div class="tool-tip">Measure Angle</div></button>
+        <button class="tool-btn" onclick="document.getElementById('measMatInput').click()">🖼<div class="tool-tip">Load Mat Image</div></button>
+        <button class="tool-btn" onclick="fitView(viewMeasure, measureCanvas)">⛶<div class="tool-tip">Fit to Screen</div></button>
+      </div>
+
+      <div class="canvas-overlay">
+        <div class="overlay-tag" id="measCoord">X:— Y:— cm</div>
+      </div>
+
+      <div class="zoom-bar">
+        <button class="btn btn-ghost btn-icon btn-sm" onclick="zoomStep(viewMeasure, measureCanvas, -0.15)">−</button>
+        <div class="zoom-label" id="measZoomLabel">100%</div>
+        <button class="btn btn-ghost btn-icon btn-sm" onclick="zoomStep(viewMeasure, measureCanvas, 0.15)">+</button>
+        <button class="btn btn-ghost btn-sm" onclick="fitView(viewMeasure, measureCanvas)">Fit</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="right-panel">
+    <div class="section-last">
+      <div class="section-title">
+        📏 Measurements
+        <button class="btn btn-ghost btn-sm" onclick="clearMeasurements()">Clear All</button>
+      </div>
+      <div class="meas-list" id="measList"></div>
+      <div class="empty-hint" id="measEmptyHint">No measurements yet — pick a tool above and click on the mat.</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ═══════════════════════════ PLAN VIEW ═══════════════════════════ -->
+<div class="view" id="viewPlan">
+
+  <div class="left-panel">
+    <div class="panel-block open">
+      <div class="panel-block-head" onclick="toggleBlock(this)">
+        <span class="panel-block-title">🤖 Robot Setup</span>
+        <span class="panel-block-chev">▸</span>
+      </div>
+      <div class="panel-block-body">
+
+        <label class="lbl">Physics &amp; Dimensions</label>
+        <div class="form-row">
+          <div class="form-col"><label class="lbl">Wheel Diam. (cm)</label><input type="number" id="cfgWheelDiam" value="5.6" step="0.1" min="1"></div>
+          <div class="form-col"><label class="lbl">Track Width (cm)</label><input type="number" id="cfgWheelBase" value="13.0" step="0.5" min="4"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-col"><label class="lbl">Robot Width (cm)</label><input type="number" id="cfgRobotW" value="14.0" step="0.5" min="4" oninput="renderPlan(); rbRender();"></div>
+          <div class="form-col"><label class="lbl">Robot Length (cm)</label><input type="number" id="cfgRobotH" value="16.0" step="0.5" min="4" oninput="renderPlan(); rbRender();"></div>
+        </div>
+
+        <label class="lbl" style="margin-top:4px;">Start Position <span style="color:var(--accent3)">(or use 📍 tool on canvas)</span></label>
+        <div class="form-row">
+          <div class="form-col"><label class="lbl">Start X (cm)</label><input type="number" id="cfgStartXcm" value="216" step="0.5" oninput="renderPlan()"></div>
+          <div class="form-col"><label class="lbl">Start Y (cm)</label><input type="number" id="cfgStartYcm" value="57" step="0.5" oninput="renderPlan()"></div>
+        </div>
+        <div><label class="lbl">Start Angle (°)</label><input type="number" id="cfgStartAngle" value="0" min="-360" max="360" oninput="renderPlan()"></div>
+
+        <label class="lbl" style="margin-top:4px;">Sensors <span style="color:var(--accent3)">drag onto body</span></label>
+        <div class="rb-canvas-wrap"><canvas id="rbCanvas"></canvas></div>
+        <div class="rb-palette">
+          <div class="rb-chip" draggable="true" data-type="color" data-label="Color" ondragstart="rbDragStart(event)">
+            <div class="rb-chip-dot" style="background:#00ff88;"></div>Color Sensor
+          </div>
+          <div class="rb-chip" draggable="true" data-type="ultra" data-label="Ultrasonic" ondragstart="rbDragStart(event)">
+            <div class="rb-chip-dot" style="background:#60a5fa;"></div>Ultrasonic
+          </div>
+        </div>
+        <div class="rb-comp-list" id="rbCompList"></div>
+
+        <label class="lbl" style="margin-top:4px;">Motor Ports</label>
+        <div class="rb-motor-grid">
+          <div class="rb-motor-port-btn" id="cfgMotorA">
+            <div class="rb-motor-lbl">A</div>
+            <select class="rb-motor-role-sel" onchange="updateMotorRole('A', this.value)">
+              <option value="none">-</option><option value="left">Left Drive</option><option value="right">Right Drive</option><option value="arm">Arm/Action</option>
+            </select>
+          </div>
+          <div class="rb-motor-port-btn" id="cfgMotorB">
+            <div class="rb-motor-lbl">B</div>
+            <select class="rb-motor-role-sel" onchange="updateMotorRole('B', this.value)">
+              <option value="none">-</option><option value="left">Left Drive</option><option value="right">Right Drive</option><option value="arm">Arm/Action</option>
+            </select>
+          </div>
+          <div class="rb-motor-port-btn" id="cfgMotorC">
+            <div class="rb-motor-lbl">C</div>
+            <select class="rb-motor-role-sel" onchange="updateMotorRole('C', this.value)">
+              <option value="none">-</option><option value="left">Left Drive</option><option value="right">Right Drive</option><option value="arm">Arm/Action</option>
+            </select>
+          </div>
+          <div class="rb-motor-port-btn" id="cfgMotorD">
+            <div class="rb-motor-lbl">D</div>
+            <select class="rb-motor-role-sel" onchange="updateMotorRole('D', this.value)">
+              <option value="none">-</option><option value="left">Left Drive</option><option value="right">Right Drive</option><option value="arm">Arm/Action</option>
+            </select>
+          </div>
+        </div>
+      </div>
     </div>
 
-    <!-- CODE TAB -->
-    <div class="tab-pane active" id="tab-code">
-      <!-- View Toggle -->
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-        <div class="section-title" style="margin:0;">Mission Logic</div>
-        <div style="display:flex; gap:4px; background:rgba(0,0,0,0.3); padding:4px; border-radius:8px;">
-          <button class="btn btn-sm btn-ghost active" id="btnModeBlock" onclick="setEditorMode('block')" style="padding:4px 12px;">🧩 Blocks</button>
-          <button class="btn btn-sm btn-ghost" id="btnModeText" onclick="setEditorMode('text')" style="padding:4px 12px;">📄 Python</button>
-        </div>
+    <div class="panel-block open">
+      <div class="panel-block-head" onclick="toggleBlock(this)">
+        <span class="panel-block-title">🎁 Mission Objects</span>
+        <span class="panel-block-chev">▸</span>
       </div>
-
-      <!-- BLOCK EDITOR (Blocks Mode) -->
-      <div id="blockEditorUI" style="display:flex; flex:1; gap:10px; min-height:0;">
-        
-        <!-- Palette -->
-        <div style="width:90px; flex-shrink:0; background:rgba(255,255,255,0.02); border:1px solid var(--glass-border); border-radius:8px; padding:6px; display:flex; flex-direction:column; gap:6px; overflow-y:auto;">
-          <div style="font-size:9px; color:var(--muted); text-align:center; text-transform:uppercase; letter-spacing:1px; margin-bottom:4px;">Motion</div>
-          <div class="logic-block-src" draggable="true" ondragstart="lbDragStart(event, 'forward')" style="background:#3b82f6;">⇧ Forward</div>
-          <div class="logic-block-src" draggable="true" ondragstart="lbDragStart(event, 'backward')" style="background:#3b82f6;">⇩ Backward</div>
-          <div class="logic-block-src" draggable="true" ondragstart="lbDragStart(event, 'turn_right')" style="background:#8b5cf6;">↻ Right</div>
-          <div class="logic-block-src" draggable="true" ondragstart="lbDragStart(event, 'turn_left')" style="background:#8b5cf6;">↺ Left</div>
-          <div style="font-size:9px; color:var(--muted); text-align:center; text-transform:uppercase; letter-spacing:1px; margin:top:4px; margin-bottom:4px;">Action</div>
-          <div class="logic-block-src" draggable="true" ondragstart="lbDragStart(event, 'motor')" style="background:#f59e0b;">⚙ Motor</div>
-          <div class="logic-block-src" draggable="true" ondragstart="lbDragStart(event, 'wait')" style="background:#f43f5e;">⏱ Wait</div>
+      <div class="panel-block-body">
+        <div class="hint">Select 🎁 <b>Place Object</b> on the canvas toolbar, then click the mat to drop an object. Right-click an object to delete it.</div>
+        <div class="form-row" style="align-items:center;">
+          <label class="lbl" style="margin:0;flex:1;">Next object color</label>
+          <input type="color" id="objColorPicker" value="#f43f5e" style="width:36px;height:28px;padding:0;border:none;border-radius:6px;cursor:pointer;">
         </div>
-
-        <!-- Workspace -->
-        <div id="blockWorkspace" style="flex:1; background:rgba(0,0,0,0.2); border:2px dashed rgba(255,255,255,0.1); border-radius:8px; padding:10px; overflow-y:auto; display:flex; flex-direction:column; gap:4px;" ondragover="lbDragOver(event)" ondrop="lbDrop(event)">
-          <!-- Start Block (Fixed) -->
-          <div class="logic-block fixed" style="background:#10b981; margin-bottom:4px;">
-            <div class="lb-label">▶ On Start Play</div>
-          </div>
-          <!-- Dropped blocks go here -->
-          <div id="blockStack" style="display:flex; flex-direction:column; gap:4px; min-height:100px;"></div>
-        </div>
-
+        <div class="obj-list" id="objList"></div>
+        <div class="empty-hint" id="objEmptyHint">No objects placed yet.</div>
+        <button class="btn btn-ghost btn-sm" onclick="clearObjects()">Clear All Objects</button>
       </div>
+    </div>
+  </div>
 
-      <!-- TEXT EDITOR (Python Mode) -->
-      <div id="pythonEditorUI" style="display:none; flex-direction:column; flex:1;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <span style="font-size:10px;color:var(--muted);">&nbsp;</span>
-          <span id="cmdCount" style="font-family:'JetBrains Mono',monospace;background:rgba(59,130,246,.2);color:#60a5fa;padding:1px 6px;border-radius:4px;font-size:10px;">0 cmds</span>
-        </div>
-        <textarea id="codeArea" style="flex:1; width:100%; border:1px solid var(--glass-border); border-radius:8px; background:rgba(0,0,0,0.3); padding:8px; color:var(--text); font-family:'JetBrains Mono',monospace; font-size:11px; resize:none;" spellcheck="false">#!/usr/bin/env python3
-# EV3 Python Mode
-def run():
-    log("WRO Mission START")
-    move_forward(speed=50, duration=1.0)
-    stop_motors()
-
-run()</textarea>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
-          <button class="btn btn-ghost btn-sm" onclick="loadExample('square')">Square</button>
-          <button class="btn btn-ghost btn-sm" onclick="loadExample('linefollow')">Line Track</button>
-        </div>
-      </div>
-
-      <!-- Speed Slider (Shared) -->
-      <div class="slider-row" style="margin-top:10px;">
-        <label>SIM SPEED</label>
+  <div class="canvas-stage-wrap">
+    <div class="run-bar">
+      <button class="btn btn-ghost btn-sm" onclick="resetRobot()">↺ Reset</button>
+      <button class="btn btn-ghost btn-sm" onclick="clearTrail()">Clear Trail</button>
+      <button class="btn btn-success" id="runBtn" onclick="toggleRun()">▶ RUN</button>
+      <button class="btn btn-primary btn-sm" id="runHereBtn" style="display:none" onclick="startSim(true)">▶ RUN FROM HERE</button>
+      <button class="btn btn-danger btn-sm" id="stopBtn" style="display:none" onclick="stopSim()">■ STOP</button>
+      <div class="slider-row">
+        <label>SPEED</label>
         <input type="range" id="simSpeed" min="0.1" max="8" step="0.1" value="1.5" oninput="updateSpeed(this.value)">
         <span class="slider-val" id="speedVal">1.5x</span>
       </div>
     </div>
 
-    <!-- EV3 FILE TAB -->
-    <div class="tab-pane" id="tab-ev3">
-      <div class="section-title">Import .ev3 File</div>
-      <div class="ev3-drop" id="ev3Drop" onclick="document.getElementById('ev3FileInput').click()">
-        <div style="font-size:24px;margin-bottom:4px;">🧩</div>
-        <div style="font-weight:600;font-size:12px;margin-bottom:2px;">Drop .ev3 file here</div>
-        <div style="font-size:10px;">Or click to browse</div>
-        <input type="file" id="ev3FileInput" accept=".ev3,.lms,.llsp3,.zip" hidden onchange="importEV3File(event)">
-      </div>
-      <div id="ev3Status" style="font-size:11px;color:var(--muted);margin-top:4px;padding:3px 0;"></div>
+    <div class="canvas-stage" id="planStage">
+      <div class="canvas-dots"></div>
+      <canvas id="planTrailCanvas" class="layer"></canvas>
+      <canvas id="planCanvas" class="layer"></canvas>
 
-      <!-- Program tree (populated after import) -->
-      <div id="ev3ProgramTree" style="display:none;margin-top:6px;">
-        <div class="section-title" style="display:flex;align-items:center;justify-content:space-between;">
-          <span>Programs</span>
-          <span id="ev3FileLabel" style="font-size:10px;color:var(--muted);font-family:'JetBrains Mono',monospace;"></span>
+      <div class="float-toolbar">
+        <button class="tool-btn active" id="pBtnPan" onclick="setPTool('pan')">✥<div class="tool-tip">Pan</div></button>
+        <button class="tool-btn" id="pBtnRobot" onclick="setPTool('robotstart')">📍<div class="tool-tip">Place Robot Start</div></button>
+        <div style="display:flex; flex-direction:column; gap:2px; align-items:center;">
+          <button class="tool-btn" id="pBtnObject" onclick="setPTool('object')">🎁<div class="tool-tip">Place Object</div></button>
         </div>
-        <div class="ev3-tree" id="ev3Tree"></div>
-      </div>
-
-      <!-- Selected program info + apply -->
-      <div id="ev3SelectedInfo" style="display:none;margin-top:6px;">
-        <div style="background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.2);border-radius:8px;padding:8px 10px;">
-          <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
-            <span style="font-size:12px;font-weight:600;color:var(--accent3);" id="ev3SelectedName">—</span>
-          </div>
-          <div style="font-size:10px;color:var(--muted);" id="ev3SelectedSummary">Translates EV3 blocks into modular Python sub-functions.</div>
-        </div>
-        <button class="btn btn-primary" id="ev3ApplyBtn" style="width:100%;margin-top:6px;">
-          ▶ Apply to Editor &amp; Simulate
+        <button class="tool-btn" onclick="document.getElementById('planMatInput').click()">🖼<div class="tool-tip">Load Mat Image</div>
+          <input type="file" id="planMatInput" accept="image/*" hidden onchange="loadMat(event)">
         </button>
+        <button class="tool-btn" onclick="fitView(viewPlan, planCanvas)">⛶<div class="tool-tip">Fit to Screen</div></button>
+        <button class="tool-btn" id="btnTrail" onclick="toggleTrail()">✏<div class="tool-tip">Toggle Trail</div></button>
       </div>
 
-    </div>
+      <div class="canvas-overlay">
+        <div class="overlay-tag" id="planCoord">X:— Y:— θ:—°</div>
+      </div>
 
-    <!-- ROBOT CONFIG TAB -->
-    <div class="tab-pane" id="tab-robot">
-      <!-- ── MAT / SCALE ── -->
-      <div class="section-title">🗺 Mat & Scale</div>
-      <div class="scale-info-box" id="scaleInfoBox">
-        Load a mat image first, then set real dimensions below.
-      </div>
-      <div class="form-row" style="margin-top:6px;">
-        <div class="form-col"><label class="lbl">Mat Width (cm)</label><input type="number" id="cfgMatWcm" value="236" min="10" max="1000" step="1" oninput="recalcScale()"></div>
-        <div class="form-col"><label class="lbl">Mat Height (cm)</label><input type="number" id="cfgMatHcm" value="114" min="10" max="1000" step="1" oninput="recalcScale()"></div>
-      </div>
-      <div id="scaleReadout" style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--accent);margin-top:4px;padding:4px 8px;background:rgba(59,130,246,.07);border-radius:6px;display:none;"></div>
-
-      <!-- ── START POSITION ── -->
-      <div class="section-title" style="margin-top:10px;">📍 Start Position</div>
-      <div class="form-row">
-        <div class="form-col"><label class="lbl">Start X (cm)</label><input type="number" id="cfgStartXcm" value="216" step="0.5" oninput="syncStartPx()"></div>
-        <div class="form-col"><label class="lbl">Start Y (cm)</label><input type="number" id="cfgStartYcm" value="57" step="0.5" oninput="syncStartPx()"></div>
-      </div>
-      <div class="form-row" style="margin-top:6px;">
-        <div class="form-col"><label class="lbl">Start X (px)</label><input type="number" id="cfgStartX" value="2160" oninput="syncStartCm()"></div>
-        <div class="form-col"><label class="lbl">Start Y (px)</label><input type="number" id="cfgStartY" value="570" oninput="syncStartCm()"></div>
-      </div>
-      <div style="margin-top:6px;"><label class="lbl">Start Angle (°)</label><input type="number" id="cfgStartAngle" value="0" min="-360" max="360" oninput="render()"></div>
-
-      <!-- ── ROBOT DIMENSIONS ── -->
-      <div class="section-title" style="margin-top:10px;">⚙ Physics & Dimensions</div>
-      <div class="form-row">
-        <div class="form-col"><label class="lbl">Wheel Diam. (cm)</label><input type="number" id="cfgWheelDiam" value="5.6" step="0.1" min="1"></div>
-        <div class="form-col"><label class="lbl">Track Width (cm)</label><input type="number" id="cfgWheelBase" value="13.0" step="0.5" min="4"></div>
-      </div>
-      <div class="form-row" style="margin-top:6px;">
-        <div class="form-col"><label class="lbl">Robot Width (cm)</label><input type="number" id="cfgRobotW" value="14.0" step="0.5" min="4" oninput="render()"></div>
-        <div class="form-col"><label class="lbl">Robot Length (cm)</label><input type="number" id="cfgRobotH" value="16.0" step="0.5" min="4" oninput="render()"></div>
+      <div class="zoom-bar">
+        <button class="btn btn-ghost btn-icon btn-sm" onclick="zoomStep(viewPlan, planCanvas, -0.15)">−</button>
+        <div class="zoom-label" id="planZoomLabel">100%</div>
+        <button class="btn btn-ghost btn-icon btn-sm" onclick="zoomStep(viewPlan, planCanvas, 0.15)">+</button>
+        <button class="btn btn-ghost btn-sm" onclick="fitView(viewPlan, planCanvas)">Fit</button>
       </div>
     </div>
-
-    <!-- ROBOT BUILDER TAB -->
-    <div class="tab-pane" id="tab-builder">
-      <div class="rb-layout">
-
-        <!-- Visual robot canvas -->
-        <div>
-          <div class="rb-palette-title" style="margin-bottom:4px;">Robot Layout <span style="color:var(--accent3);font-size:9px;font-weight:400;">drag components onto body</span></div>
-          <div class="rb-canvas-wrap">
-            <canvas id="rbCanvas"></canvas>
-          </div>
-          <div class="rb-hint">Front = top (red arrow) · Click component to edit · Drag to move</div>
-        </div>
-
-        <!-- Palette of components to add -->
-        <div>
-          <div class="rb-palette-title">Add Component</div>
-          <div class="rb-palette" id="rbPalette">
-            <div class="rb-chip" draggable="true" data-type="color" data-label="Color" ondragstart="rbDragStart(event)">
-              <div class="rb-chip-dot" style="background:#00ff88;"></div>Color Sensor
-            </div>
-            <div class="rb-chip" draggable="true" data-type="ultra" data-label="Ultrasonic" ondragstart="rbDragStart(event)">
-              <div class="rb-chip-dot" style="background:#60a5fa;"></div>Ultrasonic
-            </div>
-          </div>
-        </div>
-
-        <!-- Placed component list -->
-        <div>
-          <div class="rb-palette-title">Placed Sensors <span id="rbCompCount" style="color:var(--accent);font-family:'JetBrains Mono',monospace;font-size:9px;"></span></div>
-          <div class="rb-comp-list" id="rbCompList"></div>
-        </div>
-
-        <!-- Motor configuration -->
-        <div style="margin-top:8px;">
-          <div class="rb-palette-title">Motor Ports (Outputs)</div>
-          <div class="rb-motor-grid">
-            <div class="rb-motor-port-btn" id="cfgMotorA">
-              <div class="rb-motor-lbl">A</div>
-              <select class="rb-motor-role-sel" onchange="updateMotorRole('A', this.value)">
-                <option value="none">-</option><option value="left">Left Drive</option><option value="right">Right Drive</option><option value="arm">Arm/Action</option>
-              </select>
-            </div>
-            <div class="rb-motor-port-btn" id="cfgMotorB">
-              <div class="rb-motor-lbl">B</div>
-              <select class="rb-motor-role-sel" onchange="updateMotorRole('B', this.value)">
-                <option value="none">-</option><option value="left">Left Drive</option><option value="right">Right Drive</option><option value="arm">Arm/Action</option>
-              </select>
-            </div>
-             <div class="rb-motor-port-btn" id="cfgMotorC">
-              <div class="rb-motor-lbl">C</div>
-              <select class="rb-motor-role-sel" onchange="updateMotorRole('C', this.value)">
-                <option value="none">-</option><option value="left">Left Drive</option><option value="right">Right Drive</option><option value="arm">Arm/Action</option>
-              </select>
-            </div>
-            <div class="rb-motor-port-btn" id="cfgMotorD">
-              <div class="rb-motor-lbl">D</div>
-              <select class="rb-motor-role-sel" onchange="updateMotorRole('D', this.value)">
-                <option value="none">-</option><option value="left">Left Drive</option><option value="right">Right Drive</option><option value="arm">Arm/Action</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-      </div>
-    </div>
-
-  </div><!-- end left-panel -->
-
-  <!-- ═══ RESIZER ═══ -->
-  <div class="panel-resizer" id="leftResizer"></div>
-
-  <!-- ═══ CANVAS ═══ -->
-  <div class="canvas-stage" id="canvasStage">
-    <div class="canvas-dots"></div>
-    <canvas id="trailCanvas"></canvas>
-    <canvas id="simCanvas"></canvas>
-
-    <div class="float-toolbar">
-      <button class="tool-btn active" id="btnPan" onclick="setTool('pan')">
-        ✥<div class="tool-tip">Pan (Space)</div>
-      </button>
-      <button class="tool-btn" id="btnMeasure" onclick="setTool('measure')">
-        📏<div class="tool-tip">Measure Dist/Deg</div>
-      </button>
-      <div style="display:flex; flex-direction:column; gap:2px; align-items:center;">
-        <button class="tool-btn" id="btnObject" onclick="setTool('object')">
-          🎁<div class="tool-tip">Place Object</div>
-        </button>
-        <input type="color" id="objColorPicker" value="#f43f5e" title="Object Color" style="width:24px; height:24px; padding:0; border:none; border-radius:4px; cursor:pointer; background:transparent;">
-      </div>
-      <button class="tool-btn" id="btnMat" onclick="document.getElementById('matFileInput').click()">
-        🖼<div class="tool-tip">Load Mat Image</div>
-        <input type="file" id="matFileInput" accept="image/*" hidden onchange="loadMat(event)">
-      </button>
-      <button class="tool-btn" id="btnFit" onclick="fitImage()">
-        ⛶<div class="tool-tip">Fit to Screen</div>
-      </button>
-      <button class="tool-btn" id="btnTrail" onclick="toggleTrail()" title="Trail on/off">
-        ✏<div class="tool-tip">Toggle Trail</div>
-      </button>
-    </div>
-
-    <div class="canvas-overlay">
-      <div class="overlay-tag" id="simTimeOvl">T: 0.00s</div>
-      <div class="overlay-tag" id="simDistOvl">D: 0mm</div>
-    </div>
-
-    <div class="zoom-bar">
-      <button class="btn btn-ghost btn-icon btn-sm" onclick="zoomStep(-0.15)">−</button>
-      <div class="zoom-label" id="zoomLabel">100%</div>
-      <button class="btn btn-ghost btn-icon btn-sm" onclick="zoomStep(0.15)">+</button>
-      <button class="btn btn-ghost btn-sm" onclick="fitImage()">Fit</button>
-    </div>
-
   </div>
 
-  <!-- ═══ RIGHT PANEL ═══ -->
-  <div class="right-panel" id="rightPanel" style="display:flex;">
+  <div class="right-panel">
+    <div class="panel-block open">
+      <div class="panel-block-head" onclick="toggleBlock(this)">
+        <span class="panel-block-title">🧩 Mission Logic</span>
+        <span class="panel-block-chev">▸</span>
+      </div>
+      <div class="panel-block-body">
+        <div class="logic-palette">
+          <div class="logic-block-src" draggable="true" ondragstart="lbDragStart(event, 'forward')" style="background:#3b82f6;">⇧ Forward</div>
+          <div class="logic-block-src" draggable="true" ondragstart="lbDragStart(event, 'backward')" style="background:#3b82f6;">⇩ Backward</div>
+          <div class="logic-block-src" draggable="true" ondragstart="lbDragStart(event, 'turn_right')" style="background:#8b5cf6;">↻ Right</div>
+          <div class="logic-block-src" draggable="true" ondragstart="lbDragStart(event, 'turn_left')" style="background:#8b5cf6;">↺ Left</div>
+          <div class="logic-block-src" draggable="true" ondragstart="lbDragStart(event, 'line_follow')" style="background:#14b8a6;">🛤 Line Follow</div>
+          <div class="logic-block-src" draggable="true" ondragstart="lbDragStart(event, 'wait')" style="background:#f43f5e;">⏱ Wait</div>
+          <div class="logic-block-src" draggable="true" ondragstart="lbDragStart(event, 'motor')" style="background:#f59e0b;">⚙ Motor</div>
+        </div>
+        <div class="logic-workspace" id="blockWorkspace" ondragover="lbDragOver(event)" ondrop="lbDrop(event)">
+          <div class="logic-block fixed" style="background:#10b981; margin-bottom:4px;">▶ On Start</div>
+          <div id="blockStack" style="display:flex; flex-direction:column; gap:4px; min-height:60px;"></div>
+        </div>
+      </div>
+    </div>
+
     <div class="section">
       <div class="section-title">Live Sensors</div>
-      <div style="display:flex; gap:10px; margin-bottom:8px;">
-          <div class="sensor-card" style="flex:1; margin-bottom:0;">
-            <div class="sensor-head">
-              <span class="sensor-name">Color (L)</span>
-              <span class="sensor-port" id="color1Port">S1</span>
-            </div>
-            <div class="sensor-val" id="color1Val" style="font-size:13px">—</div>
-            <div class="color-pill" id="color1Pill"></div>
-          </div>
-          <div class="sensor-card" style="flex:1; margin-bottom:0;">
-            <div class="sensor-head">
-              <span class="sensor-name">Color (R)</span>
-              <span class="sensor-port" id="color2Port">S2</span>
-            </div>
-            <div class="sensor-val" id="color2Val" style="font-size:13px">—</div>
-            <div class="color-pill" id="color2Pill"></div>
-          </div>
-      </div>
-      <div class="sensor-card">
-        <div class="sensor-head">
-          <span class="sensor-name">Ultrasonic</span>
-          <span class="sensor-port" id="ultraPort">S3</span>
-        </div>
-        <div class="sensor-val" id="ultraVal">— cm</div>
-        <div class="sensor-bar"><div class="sensor-fill" id="ultraFill" style="width:0%;background:var(--accent)"></div></div>
-      </div>
+      <div id="sensorCards"></div>
+      <div class="empty-hint" id="sensorEmptyHint" style="display:none;">No sensors configured — add one in Robot Setup.</div>
     </div>
 
     <div class="section">
       <div class="section-title">Motors</div>
-      <div id="motorPanelCards">
-        <div class="motor-card">
-          <div class="motor-port">A</div>
-          <div class="motor-info">
-            <div class="motor-label" id="motorALabel">LEFT DRIVE</div>
-            <div class="motor-val" id="motorAVal" style="color:var(--accent)">0%</div>
-          </div>
-          <div class="motor-spin" id="motorASpin">⏺</div>
-        </div>
-        <div class="motor-card">
-          <div class="motor-port">B</div>
-          <div class="motor-info">
-            <div class="motor-label" id="motorBLabel">RIGHT DRIVE</div>
-            <div class="motor-val" id="motorBVal" style="color:var(--accent)">0%</div>
-          </div>
-          <div class="motor-spin" id="motorBSpin">⏺</div>
-        </div>
-      </div>
+      <div id="motorCards"></div>
     </div>
 
     <div class="section-last">
@@ -748,7 +597,7 @@ run()</textarea>
         <button class="btn btn-ghost btn-sm" onclick="clearLog()">Clear</button>
       </div>
       <div class="console" id="consoleLog">
-        <div class="log-row"><span class="log-t">[00:00]</span><span class="log-inf">EV3 WRO Simulator PRO ready.</span></div>
+        <div class="log-row"><span class="log-inf">WRO Sim Studio ready.</span></div>
       </div>
     </div>
   </div>
@@ -759,193 +608,93 @@ run()</textarea>
 // ══════════════════════════════════════════════════
 // CANVAS SETUP
 // ══════════════════════════════════════════════════
-const stage = document.getElementById('canvasStage');
-const simCanvas = document.getElementById('simCanvas');
-const trailCanvas = document.getElementById('trailCanvas');
+const measureCanvas = document.getElementById('measureCanvas');
+const planCanvas = document.getElementById('planCanvas');
+const planTrailCanvas = document.getElementById('planTrailCanvas');
 const rbCanvas = document.getElementById('rbCanvas');
-const ctx = simCanvas.getContext('2d');
-const tCtx = trailCanvas.getContext('2d');
-const rbCtx = rbCanvas ? rbCanvas.getContext('2d') : null;
+const mCtx = measureCanvas.getContext('2d');
+const pCtx = planCanvas.getContext('2d');
+const tCtx = planTrailCanvas.getContext('2d');
+const rbCtx = rbCanvas.getContext('2d');
 
 const matCanvas = document.createElement('canvas');
 const matCtx = matCanvas.getContext('2d', { willReadFrequently: true });
 
-let view = { x:0, y:0, scale:1 };
 let matImage = null;
 let matBitmap = null;
 
-function resizeCanvases() {
-  const W = stage.clientWidth, H = stage.clientHeight;
-  simCanvas.width = W; simCanvas.height = H;
-  trailCanvas.width = W; trailCanvas.height = H;
-}
-window.addEventListener('resize', () => { resizeCanvases(); render(); });
-resizeCanvases();
+let viewMeasure = { x:0, y:0, scale:1 };
+let viewPlan = { x:0, y:0, scale:1 };
+let planInitialized = false;
 
-function fitImage() {
-  if (!matImage && matCanvas.width === 0) return;
-  const targetW = matImage ? matImage.width : matCanvas.width;
-  const targetH = matImage ? matImage.height : matCanvas.height;
+function resizeCanvas(canvas, stageEl) {
+  canvas.width = stageEl.clientWidth;
+  canvas.height = stageEl.clientHeight;
+}
+function resizeMeasure() { resizeCanvas(measureCanvas, document.getElementById('measureStage')); }
+function resizePlan() {
+  const stage = document.getElementById('planStage');
+  resizeCanvas(planCanvas, stage);
+  resizeCanvas(planTrailCanvas, stage);
+}
+window.addEventListener('resize', () => {
+  resizeMeasure(); renderMeasure();
+  if (planInitialized) { resizePlan(); renderPlan(); }
+});
+resizeMeasure();
+
+function fitView(view, canvas) {
+  const targetW = matImage ? matImage.width : (matCanvas.width || canvas.width);
+  const targetH = matImage ? matImage.height : (matCanvas.height || canvas.height);
   const pad = 40;
-  const s = Math.min((simCanvas.width-pad)/targetW, (simCanvas.height-pad)/targetH);
+  const s = Math.min((canvas.width-pad)/targetW, (canvas.height-pad)/targetH);
   view.scale = s;
-  view.x = (simCanvas.width - targetW*s)/2;
-  view.y = (simCanvas.height - targetH*s)/2;
-  updateZoomLabel();
+  view.x = (canvas.width - targetW*s)/2;
+  view.y = (canvas.height - targetH*s)/2;
+  updateZoomLabel(view, canvas);
+  if (canvas === measureCanvas) renderMeasure(); else renderPlan();
 }
-
-function zoomStep(delta, cx, cy) {
-  if (cx===undefined) { cx=simCanvas.width/2; cy=simCanvas.height/2; }
+function zoomStep(view, canvas, delta, cx, cy) {
+  if (cx===undefined) { cx=canvas.width/2; cy=canvas.height/2; }
   const old = view.scale;
   view.scale = Math.max(0.05, Math.min(30, old*(1+delta)));
   const wx=(cx-view.x)/old, wy=(cy-view.y)/old;
   view.x=cx-wx*view.scale; view.y=cy-wy*view.scale;
-  updateZoomLabel();
+  updateZoomLabel(view, canvas);
+  if (canvas === measureCanvas) renderMeasure(); else renderPlan();
 }
-function updateZoomLabel() { document.getElementById('zoomLabel').textContent = Math.round(view.scale*100)+'%'; }
-
-function screenToWorld(sx, sy) {
-  return { x: (sx - view.x) / view.scale, y: (sy - view.y) / view.scale };
+function updateZoomLabel(view, canvas) {
+  const id = canvas === measureCanvas ? 'measZoomLabel' : 'planZoomLabel';
+  document.getElementById(id).textContent = Math.round(view.scale*100)+'%';
 }
-
-// Pan & Measure with mouse
-let isPanning=false, panStart={x:0,y:0}, tool='pan', placeMode=false;
-let isMeasuring=false, measureStart=null, measureEnd=null;
-let draggingObj = null;
-
-simCanvas.addEventListener('pointerdown', e => {
-  if (placeMode) {
-    const r = simCanvas.getBoundingClientRect();
-    const w = screenToWorld(e.clientX - r.left, e.clientY - r.top);
-    robot.x = w.x; robot.y = w.y;
-    document.getElementById('cfgStartX').value = Math.round(w.x);
-    document.getElementById('cfgStartY').value = Math.round(w.y);
-    document.getElementById('cfgStartXcm').value = pxToCm(w.x).toFixed(1);
-    document.getElementById('cfgStartYcm').value = pxToCm(w.y).toFixed(1);
-    addLog('✓ Start set → '+pxToCm(w.x).toFixed(1)+'cm, '+pxToCm(w.y).toFixed(1)+'cm', 'wrn');
-    togglePlaceMode();
-    render();
-    return; 
-  }
-  
-  if (tool === 'measure' && e.button === 0) {
-    isMeasuring = true;
-    const r = simCanvas.getBoundingClientRect();
-    measureStart = screenToWorld(e.clientX - r.left, e.clientY - r.top);
-    measureEnd = { ...measureStart };
-    render();
-    return;
-  }
-  
-  if (tool === 'object' && e.button === 0) {
-    const r = simCanvas.getBoundingClientRect();
-    const w = screenToWorld(e.clientX - r.left, e.clientY - r.top);
-    
-    // Check if clicking existing object to drag
-    for (let i = simObjects.length - 1; i >= 0; i--) {
-        const obj = simObjects[i];
-        if (w.x > obj.x - obj.w/2 && w.x < obj.x + obj.w/2 && w.y > obj.y - obj.h/2 && w.y < obj.y + obj.h/2) {
-            draggingObj = obj;
-            return;
-        }
-    }
-    
-    // Create a new 4cm x 4cm object
-    const color = document.getElementById('objColorPicker').value || '#f43f5e';
-    simObjects.push({ 
-        id: 'obj_' + Date.now(),
-        x: w.x, 
-        y: w.y, 
-        w: cmToPx(4), 
-        h: cmToPx(4),
-        color: color
-    });
-    addLog(`Placed object at X:${pxToCm(w.x).toFixed(1)} Y:${pxToCm(w.y).toFixed(1)}`, 'inf');
-    render();
-    return;
-  }
-  
-  if (tool==='pan' || e.button===1 || e.buttons===4) {
-    isPanning=true; panStart={x:e.clientX-view.x, y:e.clientY-view.y};
-    simCanvas.style.cursor='grabbing';
-  }
-});
-window.addEventListener('pointermove', e => {
-  if (isPanning) { view.x=e.clientX-panStart.x; view.y=e.clientY-panStart.y; render(); updateZoomLabel(); }
-  
-  const r=simCanvas.getBoundingClientRect();
-  const w=screenToWorld(e.clientX-r.left, e.clientY-r.top);
-  
-  if (isMeasuring) {
-    measureEnd = w;
-    render();
-  }
-  
-  if (draggingObj) {
-    draggingObj.x = w.x;
-    draggingObj.y = w.y;
-    render();
-  }
-
-  const targetW = matImage ? matImage.width : matCanvas.width;
-  const targetH = matImage ? matImage.height : matCanvas.height;
-  const inMat = w.x>=0 && w.y>=0 && w.x<=targetW && w.y<=targetH;
-  if (inMat) {
-    document.getElementById('coordDisplay').textContent =
-      'X:'+pxToCm(w.x).toFixed(1)+'cm  Y:'+pxToCm(w.y).toFixed(1)+'cm  θ:'+Math.round(robot.angle)+'°';
-  }
-  if (placeMode) render();
-});
-window.addEventListener('pointerup', ()=>{ 
-    isPanning=false; 
-    isMeasuring=false;
-    draggingObj=null;
-    if (simCanvas && simCanvas.style) {
-        simCanvas.style.cursor=(tool==='measure'||tool==='object')?'crosshair':(placeMode?'cell':'grab'); 
-    }
-});
-simCanvas.addEventListener('contextmenu', e => {
-    if (tool === 'object') {
-        e.preventDefault();
-        const r = simCanvas.getBoundingClientRect();
-        const w = screenToWorld(e.clientX - r.left, e.clientY - r.top);
-        for (let i = simObjects.length - 1; i >= 0; i--) {
-            const obj = simObjects[i];
-            if (w.x > obj.x - obj.w/2 && w.x < obj.x + obj.w/2 && w.y > obj.y - obj.h/2 && w.y < obj.y + obj.h/2) {
-                simObjects.splice(i, 1);
-                addLog('Deleted object.', 'inf');
-                render();
-                return;
-            }
-        }
-    }
-});
-simCanvas.addEventListener('wheel', e => { e.preventDefault(); const r=simCanvas.getBoundingClientRect(); zoomStep(e.deltaY<0?.12:-.12, e.clientX-r.left, e.clientY-r.top); render(); }, {passive:false});
-simCanvas.addEventListener('dragover', e=>{e.preventDefault();});
-simCanvas.addEventListener('drop', e => {
-  e.preventDefault();
-  const f=e.dataTransfer.files[0];
-  if(f&&f.type.startsWith('image/')) loadMatFromFile(f);
-});
-
-function setTool(t) { 
-  tool=t; 
-  simCanvas.style.cursor=(t==='pan')?'grab':'crosshair'; 
-  document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
-  if(t==='pan') document.getElementById('btnPan').classList.add('active');
-  if(t==='measure') document.getElementById('btnMeasure').classList.add('active');
-  if(t==='object') document.getElementById('btnObject').classList.add('active');
-  if(t!=='measure') { measureStart=null; measureEnd=null; render(); }
-}
-
-function toggleRightPanel() {
-  const p = document.getElementById('rightPanel');
-  p.style.display = p.style.display === 'none' ? 'flex' : 'none';
-  setTimeout(resizeCanvases, 10);
-}
+function screenToWorld(view, sx, sy) { return { x: (sx - view.x) / view.scale, y: (sy - view.y) / view.scale }; }
 
 // ══════════════════════════════════════════════════
-// MAT LOADING
+// VIEW SWITCHING (Measure <-> Plan)
+// ══════════════════════════════════════════════════
+function switchView(name) {
+  document.getElementById('viewMeasure').classList.toggle('active', name==='measure');
+  document.getElementById('viewPlan').classList.toggle('active', name==='plan');
+  document.getElementById('mtMeasure').classList.toggle('active', name==='measure');
+  document.getElementById('mtPlan').classList.toggle('active', name==='plan');
+  requestAnimationFrame(() => {
+    if (name==='measure') { resizeMeasure(); renderMeasure(); }
+    else {
+      if (!planInitialized) {
+        planInitialized = true;
+        resizePlan(); fitView(viewPlan, planCanvas);
+        rbCanvas.width = rbCanvas.parentElement.clientWidth;
+        rbCanvas.height = rbCanvas.parentElement.clientHeight;
+        rbRender();
+      } else { resizePlan(); }
+      renderPlan();
+    }
+  });
+}
+function toggleBlock(headEl) { headEl.parentElement.classList.toggle('open'); }
+
+// ══════════════════════════════════════════════════
+// MAT LOADING & SCALE
 // ══════════════════════════════════════════════════
 function loadMat(e) { if(e.target.files[0]) loadMatFromFile(e.target.files[0]); }
 function loadMatFromFile(file) {
@@ -957,50 +706,15 @@ function loadMatFromFile(file) {
     matCanvas.height = img.height;
     matCtx.drawImage(img, 0, 0);
     createImageBitmap(img).then(b=>matBitmap=b).catch(()=>matBitmap=img);
-    fitImage(); recalcScale(); 
-    initWROObjects();
-    addLog('Mat loaded: '+file.name+' ('+img.width+'×'+img.height+'px)','inf'); render();
+    fitView(viewMeasure, measureCanvas);
+    if (planInitialized) fitView(viewPlan, planCanvas);
+    recalcScale();
+    initMissionObjects();
+    addLog('Mat loaded: '+file.name+' ('+img.width+'×'+img.height+'px)','inf');
+    renderMeasure(); renderPlan();
   };
   img.src=url;
 }
-
-function initWROObjects() {
-    simObjects = [];
-    const addObj = (name, cmX, cmY, color, wCm=4, hCm=4) => {
-        simObjects.push({
-            id: 'obj_' + Date.now() + Math.random(),
-            x: cmToPx(cmX), y: cmToPx(cmY),
-            w: cmToPx(wCm), h: cmToPx(hCm),
-            color: color,
-            name: name
-        });
-    };
-
-    // Stage (Left)
-    addObj('Amp', 25, 40, '#333333', 10, 10);
-    addObj('Speaker', 25, 60, '#111111', 8, 8);
-    addObj('Speaker', 25, 80, '#111111', 8, 8);
-    
-    // Cables
-    addObj('Cable', 50, 10, '#888888', 8, 4);
-    addObj('Cable', 50, 104, '#888888', 8, 4);
-    
-    // Truck (Bottom Right)
-    addObj('Guitar', 120, 95, '#d97706', 6, 6);
-    addObj('Keyboard', 140, 95, '#f8fafc', 8, 4);
-    addObj('Congas', 160, 95, '#b45309', 6, 6);
-    addObj('Mic', 180, 95, '#1e293b', 4, 4);
-    
-    // Notes (Top Right Area)
-    const noteColors = ['#ef4444', '#22c55e', '#3b82f6', '#eab308', '#ffffff', '#000000'];
-    noteColors.forEach((col, i) => {
-        addObj('Note', 90 + i*15, 20, col, 4, 4);
-    });
-    
-    // Clef
-    addObj('Clef', 80, 50, '#3b82f6', 6, 6);
-}
-
 function initDefaultMat() {
   const img = new Image();
   img.onload = () => {
@@ -1009,44 +723,52 @@ function initDefaultMat() {
     matCanvas.height = img.height;
     matCtx.drawImage(img, 0, 0);
     createImageBitmap(img).then(b=>matBitmap=b).catch(()=>matBitmap=img);
-    fitImage(); recalcScale(); 
-    initWROObjects();
-    render();
+    fitView(viewMeasure, measureCanvas);
+    recalcScale();
+    initMissionObjects();
+    renderMeasure();
   };
   img.onerror = () => {
-    matCanvas.width = 2000;
-    matCanvas.height = 1000;
+    matCanvas.width = 2000; matCanvas.height = 1000;
     matCtx.fillStyle='#f0ebe0'; matCtx.fillRect(0,0,2000,1000);
     matCtx.strokeStyle='#111'; matCtx.lineWidth=6; matCtx.strokeRect(30,30,1940,940);
     matCtx.fillStyle='rgba(34,197,94,.18)'; matCtx.fillRect(50,50,220,160);
     matCtx.strokeStyle='#111'; matCtx.lineWidth=14; matCtx.beginPath(); matCtx.moveTo(160,210); matCtx.lineTo(160,500); matCtx.lineTo(1400,500); matCtx.stroke();
-    fitImage(); recalcScale();
-    initWROObjects();
-    render();
+    fitView(viewMeasure, measureCanvas);
+    recalcScale();
+    initMissionObjects();
+    renderMeasure();
   };
   img.src = 'WRO2026_ElementaryMap.png';
 }
 
-// ══════════════════════════════════════════════════
-// ROBOT & MAT STATE
-// ══════════════════════════════════════════════════
-let robot = { x:2160, y:570, angle:0, grabbedObject:null, grabOffsetX:0, grabOffsetY:0 };
-let simObjects = []; // user-placed mat objects
-let simRunning=false, simTime=0, distTraveled=0;
-let commandQueue=[], currentCmd=null, cmdProgress=0;
-let simSpeedMul=1.5;
-let showTrail=true;
-let lastFrameTime=null;
-let animFrame=null;
+function initMissionObjects() {
+  missionObjects = [];
+  const addObj = (name, cmX, cmY, color, wCm=4, hCm=4) => {
+    missionObjects.push({ id:'obj_'+Date.now()+Math.random(), x:cmToPx(cmX), y:cmToPx(cmY), w:cmToPx(wCm), h:cmToPx(hCm), color, name });
+  };
+  addObj('Amp', 25, 40, '#333333', 10, 10);
+  addObj('Speaker', 25, 60, '#111111', 8, 8);
+  addObj('Speaker', 25, 80, '#111111', 8, 8);
+  addObj('Cable', 50, 10, '#888888', 8, 4);
+  addObj('Cable', 50, 104, '#888888', 8, 4);
+  addObj('Guitar', 120, 95, '#d97706', 6, 6);
+  addObj('Keyboard', 140, 95, '#f8fafc', 8, 4);
+  addObj('Congas', 160, 95, '#b45309', 6, 6);
+  addObj('Mic', 180, 95, '#1e293b', 4, 4);
+  const noteColors = ['#ef4444', '#22c55e', '#3b82f6', '#eab308', '#ffffff', '#000000'];
+  noteColors.forEach((col, i) => addObj('Note', 90 + i*15, 20, col, 4, 4));
+  addObj('Clef', 80, 50, '#3b82f6', 6, 6);
+  refreshObjectList();
+}
 
-let pxPerCm = 5; 
+let pxPerCm = 5;
 function recalcScale() {
   const matWcm = parseFloat(document.getElementById('cfgMatWcm').value) || 236;
   const matHcm = parseFloat(document.getElementById('cfgMatHcm').value) || 114;
-  let pxW = matImage ? matImage.width : 2000;
-  let pxH = matImage ? matImage.height : 1000;
-  const scaleW = pxW / matWcm;
-  const scaleH = pxH / matHcm;
+  let pxW = matImage ? matImage.width : (matCanvas.width || 2000);
+  let pxH = matImage ? matImage.height : (matCanvas.height || 1000);
+  const scaleW = pxW / matWcm, scaleH = pxH / matHcm;
   pxPerCm = (scaleW + scaleH) / 2;
 
   const box = document.getElementById('scaleInfoBox');
@@ -1055,215 +777,195 @@ function recalcScale() {
     box.innerHTML = '<b>Mat:</b> ' + pxW + '×' + pxH + ' px = ' + matWcm + '×' + matHcm + ' cm';
     readout.style.display = 'block'; readout.textContent = '1 cm = ' + pxPerCm.toFixed(2) + ' px';
   }
-  syncStartPx();
-  render();
+  renderMeasure(); if (planInitialized) renderPlan();
 }
 function cmToPx(cm) { return cm * pxPerCm; }
 function pxToCm(px) { return px / pxPerCm; }
 
-function syncStartPx() {
-  const xcm = parseFloat(document.getElementById('cfgStartXcm').value) || 12;
-  const ycm = parseFloat(document.getElementById('cfgStartYcm').value) || 12;
-  document.getElementById('cfgStartX').value = Math.round(cmToPx(xcm));
-  document.getElementById('cfgStartY').value = Math.round(cmToPx(ycm));
-}
-function syncStartCm() {
-  const xpx = parseFloat(document.getElementById('cfgStartX').value) || 120;
-  const ypx = parseFloat(document.getElementById('cfgStartY').value) || 120;
-  document.getElementById('cfgStartXcm').value = pxToCm(xpx).toFixed(1);
-  document.getElementById('cfgStartYcm').value = pxToCm(ypx).toFixed(1);
-}
 function getRobotCfg() {
   const rw = parseFloat(document.getElementById('cfgRobotW').value) || 14.0;
   const rh = parseFloat(document.getElementById('cfgRobotH').value) || 16.0;
   const wb = parseFloat(document.getElementById('cfgWheelBase').value) || 13.0;
-  const wd = 5.6; // Visual wheel width
+  const wd = 5.6;
   const diam = parseFloat(document.getElementById('cfgWheelDiam').value) || 5.6;
   return { bw: cmToPx(rw), bh: cmToPx(rh), wb: cmToPx(wb), wd: cmToPx(wd), wheelDiamCm: diam, color: '#e8c840' };
 }
 function getStartCfg() {
   return {
-    x: parseFloat(document.getElementById('cfgStartX').value) || 120,
-    y: parseFloat(document.getElementById('cfgStartY').value) || 120,
+    x: cmToPx(parseFloat(document.getElementById('cfgStartXcm').value) || 12),
+    y: cmToPx(parseFloat(document.getElementById('cfgStartYcm').value) || 12),
     a: parseFloat(document.getElementById('cfgStartAngle').value) || 0,
   };
 }
 
 // ══════════════════════════════════════════════════
-// BUILDER & SENSORS
+// ROBOT / SENSORS / MOTORS / OBJECTS STATE
 // ══════════════════════════════════════════════════
-let rbComponents = [
-  { id: 'comp1', type:'color', label:'Color L', port:'S1', x:0.25, y:0.85 },
-  { id: 'comp2', type:'color', label:'Color R', port:'S2', x:0.75, y:0.85 },
-  { id: 'comp3', type:'ultra', label:'Ultrasonic', port:'S3', x:0.5, y:0.95 }
+let robot = { x:2160, y:570, angle:0, grabbedObject:null, grabOffsetX:0, grabOffsetY:0 };
+let missionObjects = [];
+let sensors = [
+  { id:'s1', type:'color', label:'Color L', port:'S1', x:0.25, y:0.85 },
+  { id:'s2', type:'color', label:'Color R', port:'S2', x:0.75, y:0.85 },
+  { id:'s3', type:'ultra', label:'Ultrasonic', port:'S4', x:0.5, y:0.05 }
 ];
-let rbMotors = { A: { role:'left', label:'Left Drive' }, B: { role:'right', label:'Right Drive' }, C:{role:'none', label:'-'}, D:{role:'none', label:'-'} };
+let motors = { A:{role:'left',label:'Left Drive'}, B:{role:'right',label:'Right Drive'}, C:{role:'none',label:'-'}, D:{role:'none',label:'-'} };
 
 function updateMotorRole(port, role) {
-  const lbls = { 'none':'-', 'left':'Left Drive', 'right':'Right Drive', 'arm':'Arm/Action' };
-  rbMotors[port] = { role, label: lbls[role] };
-  rbRefreshMotors();
+  const lbls = { none:'-', left:'Left Drive', right:'Right Drive', arm:'Arm/Action' };
+  motors[port] = { role, label: lbls[role] };
+  refreshMotorPorts(); refreshMotorCards();
 }
-
-function rbRefreshMotors() {
-  // Update Builder tab dropdowns & styling
+function refreshMotorPorts() {
   ['A','B','C','D'].forEach(p => {
     const btn = document.getElementById('cfgMotor'+p);
     if (!btn) return;
     const sel = btn.querySelector('select');
-    if (sel) sel.value = rbMotors[p].role;
-    
+    if (sel) sel.value = motors[p].role;
     btn.classList.remove('has-motor', 'drive');
-    if (rbMotors[p].role === 'left' || rbMotors[p].role === 'right') btn.classList.add('has-motor', 'drive');
-    else if (rbMotors[p].role === 'arm') btn.classList.add('has-motor');
+    if (motors[p].role === 'left' || motors[p].role === 'right') btn.classList.add('has-motor', 'drive');
+    else if (motors[p].role === 'arm') btn.classList.add('has-motor');
   });
-
-  // Update Live Panel (Right Panel)
-  const panel = document.getElementById('motorPanelCards');
-  if (!panel) return;
+}
+function refreshMotorCards() {
+  const panel = document.getElementById('motorCards');
   panel.innerHTML = '';
   ['A','B','C','D'].forEach(p => {
-    if (rbMotors[p].role === 'none') return;
+    if (motors[p].role === 'none') return;
     panel.innerHTML += `
       <div class="motor-card">
         <div class="motor-port">${p}</div>
         <div class="motor-info">
-          <div class="motor-label" id="motor${p}Label">${rbMotors[p].label.toUpperCase()}</div>
+          <div class="motor-label">${motors[p].label.toUpperCase()}</div>
           <div class="motor-val" id="motor${p}Val" style="color:var(--accent)">0%</div>
         </div>
         <div class="motor-spin" id="motor${p}Spin">⏺</div>
-      </div>
-    `;
+      </div>`;
   });
 }
+function setMotorPct(port, pct) {
+  const val = document.getElementById('motor'+port+'Val');
+  const spin = document.getElementById('motor'+port+'Spin');
+  if (!val) return;
+  val.textContent = Math.round(pct)+'%';
+  if (spin) spin.textContent = pct===0 ? '⏺' : (pct>0 ? '↻' : '↺');
+}
+function resetMotorCards() { ['A','B','C','D'].forEach(p => setMotorPct(p, 0)); }
+
+// Robot mini-builder canvas (drag sensors onto body)
 function rbRender() {
   const W=rbCanvas.width, H=rbCanvas.height;
+  if (!W || !H) return;
   rbCtx.clearRect(0,0,W,H);
   rbCtx.fillStyle='rgba(15,23,42,0.8)'; rbCtx.fillRect(0,0,W,H);
-  
-  // Calculate scaled drawing rect based on aspect ratio
+
   const rw = parseFloat(document.getElementById('cfgRobotW').value) || 14.0;
   const rh = parseFloat(document.getElementById('cfgRobotH').value) || 16.0;
   const aspect = rw / rh;
-  
-  let bw = W * 0.76;
-  let bh = bw / aspect;
-  if(bh > H * 0.76) {
-      bh = H * 0.76;
-      bw = bh * aspect;
-  }
+  let bw = W * 0.7, bh = bw / aspect;
+  if (bh > H * 0.7) { bh = H * 0.7; bw = bh * aspect; }
   const bx = (W-bw)/2, by = (H-bh)/2;
-  
+
   rbCtx.fillStyle='#e8c840'; rbCtx.beginPath(); rbCtx.roundRect(bx, by, bw, bh, 10); rbCtx.fill();
-  
   rbCtx.fillStyle='#ef4444';
   rbCtx.beginPath(); rbCtx.moveTo(W/2, by+4); rbCtx.lineTo(W/2-9, by+19); rbCtx.lineTo(W/2+9, by+19); rbCtx.closePath(); rbCtx.fill();
 
   const SENSOR_COLORS = { color:'#00ff88', ultra:'#60a5fa' };
-  rbComponents.forEach(comp => {
-    const cx = bx + comp.x * bw, cy = by + comp.y * bh, r = 12;
+  sensors.forEach(comp => {
+    const cx = bx + comp.x * bw, cy = by + comp.y * bh, r = 11;
     rbCtx.beginPath(); rbCtx.arc(cx, cy, r, 0, Math.PI*2);
     rbCtx.fillStyle = SENSOR_COLORS[comp.type] || '#888'; rbCtx.fill();
     rbCtx.fillStyle='#fff'; rbCtx.font='bold 8px Inter'; rbCtx.textAlign='center';
-    rbCtx.fillText(comp.port, cx, cy+r+12);
+    rbCtx.fillText(comp.port, cx, cy+r+11);
   });
 }
 function rbRefreshCompList() {
-    const list = document.getElementById('rbCompList');
-    list.innerHTML = rbComponents.map(c=>`
-        <div class="rb-comp-row">
-            <span class="rb-comp-name">${c.label} (${c.port})</span>
-            <span class="rb-comp-del" onclick="rbDeleteComp('${c.id}')">✕</span>
-        </div>
-    `).join('');
-    document.getElementById('rbCompCount').textContent = `(${rbComponents.length})`;
+  const list = document.getElementById('rbCompList');
+  list.innerHTML = sensors.map(c=>`
+    <div class="rb-comp-row">
+      <span class="rb-comp-port">${c.port}</span>
+      <span class="rb-comp-name">${c.label}</span>
+      <span class="rb-comp-del" onclick="rbDeleteComp('${c.id}')">✕</span>
+    </div>`).join('');
 }
 function rbDeleteComp(id) {
-    rbComponents=rbComponents.filter(c=>c.id!==id);
-    rbRefreshCompList(); rbRender(); render();
+  sensors = sensors.filter(c=>c.id!==id);
+  rbRefreshCompList(); rbRender(); renderPlan(); refreshSensorCards();
 }
-
-// Drag & Drop from Palette
 function rbDragStart(e) {
   e.dataTransfer.setData('type', e.target.dataset.type);
   e.dataTransfer.setData('label', e.target.dataset.label);
 }
+rbCanvas.addEventListener('dragover', e => e.preventDefault());
+rbCanvas.addEventListener('drop', e => {
+  e.preventDefault();
+  const type = e.dataTransfer.getData('type'), label = e.dataTransfer.getData('label');
+  if(!type) return;
+  const r = rbCanvas.getBoundingClientRect(), W = rbCanvas.width, H = rbCanvas.height;
+  const px = e.clientX - r.left, py = e.clientY - r.top;
+  const bodyPad = 0.15, bx = W*bodyPad, by = H*bodyPad, bw = W*(1-2*bodyPad), bh = H*(1-2*bodyPad);
+  let nx = Math.max(0, Math.min(1, (px - bx) / bw)), ny = Math.max(0, Math.min(1, (py - by) / bh));
+  const usedPorts = sensors.map(c=>parseInt(c.port.replace('S',''))).filter(n=>!isNaN(n));
+  let nextPort = 1; while(usedPorts.includes(nextPort)) nextPort++;
+  sensors.push({ id:'comp'+Date.now(), type, label, port:'S'+nextPort, x:nx, y:ny });
+  rbRefreshCompList(); rbRender(); renderPlan(); refreshSensorCards();
+});
+let rbDragging = null;
+rbCanvas.addEventListener('pointerdown', e => {
+  const r = rbCanvas.getBoundingClientRect(), W = rbCanvas.width, H = rbCanvas.height;
+  const px = e.clientX - r.left, py = e.clientY - r.top;
+  const bodyPad = 0.15, bx = W*bodyPad, by = H*bodyPad, bw = W*(1-2*bodyPad), bh = H*(1-2*bodyPad);
+  for(let i=sensors.length-1; i>=0; i--) {
+    const c = sensors[i];
+    const cx = bx + c.x * bw, cy = by + c.y * bh;
+    if (Math.hypot(px-cx, py-cy) < 16) { rbDragging = c; return; }
+  }
+});
+window.addEventListener('pointermove', e => {
+  if (!rbDragging) return;
+  const r = rbCanvas.getBoundingClientRect(), W = rbCanvas.width, H = rbCanvas.height;
+  const px = e.clientX - r.left, py = e.clientY - r.top;
+  const bodyPad = 0.15, bx = W*bodyPad, by = H*bodyPad, bw = W*(1-2*bodyPad), bh = H*(1-2*bodyPad);
+  rbDragging.x = Math.max(-0.2, Math.min(1.2, (px - bx) / bw));
+  rbDragging.y = Math.max(-0.2, Math.min(1.2, (py - by) / bh));
+  rbRender(); renderPlan();
+});
+window.addEventListener('pointerup', () => { rbDragging = null; });
 
-if(rbCanvas) {
-  rbCanvas.addEventListener('dragover', e => e.preventDefault());
-  rbCanvas.addEventListener('drop', e => {
-    e.preventDefault();
-    const type = e.dataTransfer.getData('type'), label = e.dataTransfer.getData('label');
-    if(!type) return;
-    const r = rbCanvas.getBoundingClientRect(), W = rbCanvas.width, H = rbCanvas.height;
-    const px = e.clientX - r.left, py = e.clientY - r.top;
-    const bodyPad = 0.12, bx = W*bodyPad, by = H*bodyPad, bw = W*(1-2*bodyPad), bh = H*(1-2*bodyPad);
-    let nx = (px - bx) / bw, ny = (py - by) / bh;
-    nx = Math.max(0, Math.min(1, nx)); ny = Math.max(0, Math.min(1, ny));
-    
-    // Auto-assign port
-    const usedPorts = rbComponents.map(c=>parseInt(c.port.replace('S',''))).filter(n=>!isNaN(n));
-    let nextPort = 1; while(usedPorts.includes(nextPort)) nextPort++;
-    
-    rbComponents.push({ id:'comp'+Date.now(), type, label, port:'S'+nextPort, x:nx, y:ny });
-    rbRefreshCompList(); rbRender(); render();
-  });
-
-  // Repositioning existing sensors
-  let rbDragging = null;
-  rbCanvas.addEventListener('pointerdown', e => {
-    const r = rbCanvas.getBoundingClientRect(), W = rbCanvas.width, H = rbCanvas.height;
-    const px = e.clientX - r.left, py = e.clientY - r.top;
-    const bodyPad = 0.12, bx = W*bodyPad, by = H*bodyPad, bw = W*(1-2*bodyPad), bh = H*(1-2*bodyPad);
-    
-    // Find clicked component
-    for(let i=rbComponents.length-1; i>=0; i--) {
-      const c = rbComponents[i];
-      const cx = bx + c.x * bw, cy = by + c.y * bh;
-      if (Math.hypot(px-cx, py-cy) < 16) { rbDragging = c; return; }
+function refreshSensorCards() {
+  const wrap = document.getElementById('sensorCards');
+  const hint = document.getElementById('sensorEmptyHint');
+  hint.style.display = sensors.length ? 'none' : 'block';
+  wrap.innerHTML = sensors.map(s => {
+    if (s.type === 'color') {
+      return `<div class="sensor-card">
+        <div class="sensor-head"><span class="sensor-name">${s.label}</span><span class="sensor-port">${s.port}</span></div>
+        <div class="sensor-val" id="sv_${s.id}" style="font-size:13px">—</div>
+        <div class="color-pill" id="sp_${s.id}"></div>
+      </div>`;
     }
-  });
-
-  window.addEventListener('pointermove', e => {
-    if (!rbDragging) return;
-    const r = rbCanvas.getBoundingClientRect(), W = rbCanvas.width, H = rbCanvas.height;
-    const px = e.clientX - r.left, py = e.clientY - r.top;
-    const bodyPad = 0.12, bx = W*bodyPad, by = H*bodyPad, bw = W*(1-2*bodyPad), bh = H*(1-2*bodyPad);
-    let nx = (px - bx) / bw, ny = (py - by) / bh;
-    rbDragging.x = Math.max(-0.2, Math.min(1.2, nx)); 
-    rbDragging.y = Math.max(-0.2, Math.min(1.2, ny));
-    rbRender(); render();
-  });
-
-  window.addEventListener('pointerup', () => rbDragging = null);
+    return `<div class="sensor-card">
+      <div class="sensor-head"><span class="sensor-name">${s.label}</span><span class="sensor-port">${s.port}</span></div>
+      <div class="sensor-val" id="sv_${s.id}">— cm</div>
+      <div class="sensor-bar"><div class="sensor-fill" id="sf_${s.id}" style="width:0%;background:var(--accent)"></div></div>
+    </div>`;
+  }).join('');
 }
 
 function sampleColor(x, y) {
   try {
     const w = matCanvas.width, h = matCanvas.height;
     if (x < 0 || y < 0 || x > w || y > h) return { name:'Wall', r:40,g:40,b:40, css:'#282828' };
-    
     const px = Math.round(x), py = Math.round(y);
     const p = matCtx.getImageData(px, py, 1, 1).data;
     if (!p[3]) return { name:'—', r:0,g:0,b:0, css:'#1e293b' };
-    
-    const r = p[0], g = p[1], b = p[2], bright = (r+g+b)/3;
-    
-    // EV3 Color mapping using Nearest Neighbor for real photos
+    const r = p[0], g = p[1], b = p[2];
     const targets = [
-      { name: 'Black', r:30, g:30, b:30 },
-      { name: 'White', r:220, g:220, b:220 },
-      { name: 'Red', r:200, g:50, b:50 },
-      { name: 'Green', r:50, g:180, b:50 },
-      { name: 'Blue', r:50, g:80, b:200 },
-      { name: 'Yellow', r:210, g:190, b:40 }
+      { name: 'Black', r:30, g:30, b:30 }, { name: 'White', r:220, g:220, b:220 },
+      { name: 'Red', r:200, g:50, b:50 }, { name: 'Green', r:50, g:180, b:50 },
+      { name: 'Blue', r:50, g:80, b:200 }, { name: 'Yellow', r:210, g:190, b:40 }
     ];
     let best = targets[0], minDist = Infinity;
-    for(const t of targets) {
-       const dist = (r-t.r)**2 + (g-t.g)**2 + (b-t.b)**2;
-       if(dist < minDist) { minDist = dist; best = t; }
-    }
-    
+    for(const t of targets) { const d = (r-t.r)**2+(g-t.g)**2+(b-t.b)**2; if(d<minDist){minDist=d;best=t;} }
     return { name: best.name, r, g, b, css:`rgb(${r},${g},${b})` };
   } catch(e) { return { name:'—', r:0,g:0,b:0, css:'#1e293b' }; }
 }
@@ -1275,592 +977,504 @@ function getSensorWorldPos(comp) {
   return { x: robot.x + offX * cos - offY * sin, y: robot.y + offX * sin + offY * cos };
 }
 
+function ultrasonicDistanceCm(comp) {
+  const wp = getSensorWorldPos(comp);
+  const ar = robot.angle * Math.PI / 180;
+  const dirX = Math.sin(ar), dirY = -Math.cos(ar);
+  const maxRangeCm = 250, stepCm = 1;
+  const matW = matImage ? matImage.width : matCanvas.width;
+  const matH = matImage ? matImage.height : matCanvas.height;
+  for (let d = stepCm; d <= maxRangeCm; d += stepCm) {
+    const px = wp.x + dirX * cmToPx(d), py = wp.y + dirY * cmToPx(d);
+    if (px < 0 || py < 0 || px > matW || py > matH) return d;
+    for (const obj of missionObjects) {
+      if (px > obj.x-obj.w/2 && px < obj.x+obj.w/2 && py > obj.y-obj.h/2 && py < obj.y+obj.h/2) return d;
+    }
+  }
+  return maxRangeCm;
+}
+
 function updateSensorUI() {
-  const cSensors = rbComponents.filter(c => c.type === 'color');
-  if(cSensors.length > 0) {
-    const w1 = getSensorWorldPos(cSensors[0]), col1 = sampleColor(w1.x, w1.y);
-    document.getElementById('color1Val').textContent = col1.name;
-    document.getElementById('color1Pill').style.background = col1.css;
-    document.getElementById('color1Port').textContent = cSensors[0].port;
-  }
-  if(cSensors.length > 1) {
-    const w2 = getSensorWorldPos(cSensors[1]), col2 = sampleColor(w2.x, w2.y);
-    document.getElementById('color2Val').textContent = col2.name;
-    document.getElementById('color2Pill').style.background = col2.css;
-    document.getElementById('color2Port').textContent = cSensors[1].port;
-  }
+  sensors.forEach(s => {
+    if (s.type === 'color') {
+      const wp = getSensorWorldPos(s), col = sampleColor(wp.x, wp.y);
+      const valEl = document.getElementById('sv_'+s.id), pillEl = document.getElementById('sp_'+s.id);
+      if (valEl) valEl.textContent = col.name;
+      if (pillEl) pillEl.style.background = col.css;
+    } else if (s.type === 'ultra') {
+      const distCm = ultrasonicDistanceCm(s);
+      const valEl = document.getElementById('sv_'+s.id), fillEl = document.getElementById('sf_'+s.id);
+      if (valEl) valEl.textContent = distCm.toFixed(0)+' cm';
+      if (fillEl) fillEl.style.width = Math.min(100, (distCm/250)*100)+'%';
+    }
+  });
 }
 
 // ══════════════════════════════════════════════════
-// RENDER CANVAS
+// MISSION OBJECTS (Plan tab)
 // ══════════════════════════════════════════════════
-function render() {
-  ctx.clearRect(0,0,simCanvas.width,simCanvas.height);
-  ctx.save(); ctx.translate(view.x, view.y); ctx.scale(view.scale, view.scale);
-  
-  // Draw background mat strictly from the dedicated mat canvas
+function refreshObjectList() {
+  const list = document.getElementById('objList');
+  const hint = document.getElementById('objEmptyHint');
+  hint.style.display = missionObjects.length ? 'none' : 'block';
+  list.innerHTML = missionObjects.map(o => `
+    <div class="obj-row">
+      <div class="obj-swatch" style="background:${o.color}"></div>
+      <input type="text" value="${(o.name||'').replace(/"/g,'&quot;')}" placeholder="Object name" oninput="renameObject('${o.id}', this.value)">
+      <span class="rb-comp-del" onclick="deleteObject('${o.id}')">✕</span>
+    </div>`).join('');
+}
+function renameObject(id, name) { const o = missionObjects.find(x=>x.id===id); if (o) o.name = name; renderPlan(); }
+function deleteObject(id) { missionObjects = missionObjects.filter(o=>o.id!==id); refreshObjectList(); renderPlan(); }
+function clearObjects() { missionObjects = []; refreshObjectList(); renderPlan(); addLog('Cleared all mission objects.', 'wrn'); }
+function addMissionObject(x, y, color) {
+  const obj = { id:'obj_'+Date.now(), x, y, w:cmToPx(4), h:cmToPx(4), color, name:'Object '+(missionObjects.length+1) };
+  missionObjects.push(obj);
+  refreshObjectList();
+  addLog(`Placed object at X:${pxToCm(x).toFixed(1)}cm Y:${pxToCm(y).toFixed(1)}cm`, 'inf');
+  return obj;
+}
+
+// ══════════════════════════════════════════════════
+// SHARED SCENE DRAWING
+// ══════════════════════════════════════════════════
+function drawMat(ctx) {
   if (matImage && matBitmap) ctx.drawImage(matBitmap, 0, 0);
   else if (matImage) ctx.drawImage(matImage, 0, 0);
   else ctx.drawImage(matCanvas, 0, 0);
-
-  const c=getRobotCfg(), ar=robot.angle*Math.PI/180;
+}
+function drawObjects(ctx, view, alpha) {
+  ctx.globalAlpha = alpha;
+  missionObjects.forEach(obj => {
+    ctx.fillStyle = obj.color;
+    ctx.fillRect(obj.x - obj.w/2, obj.y - obj.h/2, obj.w, obj.h);
+    ctx.fillStyle = 'rgba(255,255,255,0.2)';
+    ctx.fillRect(obj.x - obj.w/2, obj.y - obj.h/2, obj.w, obj.h*0.2);
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 2/view.scale;
+    ctx.strokeRect(obj.x - obj.w/2, obj.y - obj.h/2, obj.w, obj.h);
+    if (obj.name) {
+      ctx.fillStyle = '#ffffff'; ctx.font = `bold ${8/view.scale}px Inter`; ctx.textAlign = 'center';
+      ctx.strokeStyle = '#000000'; ctx.lineWidth = 2/view.scale;
+      ctx.strokeText(obj.name, obj.x, obj.y + obj.h/2 + 10/view.scale);
+      ctx.fillText(obj.name, obj.x, obj.y + obj.h/2 + 10/view.scale);
+    }
+  });
+  ctx.globalAlpha = 1;
+}
+function drawRobot(ctx, view, full) {
+  const c = getRobotCfg(), ar = robot.angle*Math.PI/180;
   ctx.save(); ctx.translate(robot.x, robot.y); ctx.rotate(ar);
   ctx.shadowColor='rgba(0,0,0,.35)'; ctx.shadowBlur=10/view.scale;
   ctx.fillStyle=c.color; ctx.beginPath(); ctx.roundRect(-c.bw/2,-c.bh/2,c.bw,c.bh,5/view.scale); ctx.fill();
   ctx.shadowColor='transparent';
   ctx.fillStyle='#ef4444'; ctx.beginPath(); ctx.moveTo(0,-c.bh/2+3); ctx.lineTo(-7,-c.bh/2+16); ctx.lineTo(7,-c.bh/2+16); ctx.fill();
-  
-  rbComponents.forEach(comp => {
-    const off = {x: (comp.x-0.5)*c.bw, y: (comp.y-0.5)*c.bh};
-    ctx.beginPath(); ctx.arc(off.x, off.y, 6/view.scale, 0, Math.PI*2);
-    ctx.fillStyle = comp.type==='color' ? '#00ff88' : '#60a5fa'; ctx.fill();
-  });
-  
-  // Visual Gripper (Motor C / Arm)
-  const hasArm = Object.values(rbMotors).some(m => m.role === 'arm');
-  if(hasArm) {
-      ctx.fillStyle = '#64748b';
-      // Base
-      ctx.fillRect(-8, c.bh/2, 16, 6);
-      
-      // Prongs
-      const spread = robot.grabbedObject ? 6 : 14; 
-      // Left Prong
-      ctx.beginPath(); ctx.roundRect(-spread-2, c.bh/2+4, 4, 12, 2); ctx.fill();
-      // Right Prong
-      ctx.beginPath(); ctx.roundRect(spread-2, c.bh/2+4, 4, 12, 2); ctx.fill();
-  }
-  ctx.restore();
-  
-  // ── DRAW PLACED MAT OBJECTS ──
-  simObjects.forEach(obj => {
-    ctx.fillStyle = obj.color;
-    // Objects are anchored at their center
-    ctx.fillRect(obj.x - obj.w/2, obj.y - obj.h/2, obj.w, obj.h);
-    // Add a small 3D-like top border to differentiate it from flat mat paint
-    ctx.fillStyle = 'rgba(255,255,255,0.2)';
-    ctx.fillRect(obj.x - obj.w/2, obj.y - obj.h/2, obj.w, obj.h*0.2);
-    // Draw a small drop shadow so it looks like a block
-    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-    ctx.lineWidth = 2 / view.scale;
-    ctx.strokeRect(obj.x - obj.w/2, obj.y - obj.h/2, obj.w, obj.h);
-    
-    if (obj.name) {
-      ctx.fillStyle = '#ffffff';
-      ctx.font = `bold ${8/view.scale}px Inter`;
-      ctx.textAlign = 'center';
-      // Outline for better visibility
-      ctx.strokeStyle = '#000000';
-      ctx.lineWidth = 2/view.scale;
-      ctx.strokeText(obj.name, obj.x, obj.y + obj.h/2 + 10/view.scale);
-      ctx.fillText(obj.name, obj.x, obj.y + obj.h/2 + 10/view.scale);
-    }
-  });
 
-  // Visual sensor bounds on mat
-  rbComponents.filter(c=>c.type==='color').forEach(comp => {
-    const wp = getSensorWorldPos(comp);
-    ctx.beginPath(); ctx.arc(wp.x, wp.y, 10/view.scale, 0, Math.PI*2);
-    ctx.strokeStyle = sampleColor(wp.x,wp.y).name==='Black' ? 'rgba(239,68,68,.9)' : 'rgba(0,255,136,.5)';
-    ctx.lineWidth = 2/view.scale; ctx.stroke();
-  });
-  
-  // ── MEASUREMENT TOOL OVERLAY ──
-  if (measureStart && measureEnd) {
-    ctx.beginPath();
-    ctx.moveTo(measureStart.x, measureStart.y);
-    ctx.lineTo(measureEnd.x, measureEnd.y);
-    ctx.strokeStyle = '#fcd34d';
-    ctx.lineWidth = 3 / view.scale;
-    ctx.setLineDash([8/view.scale, 8/view.scale]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    
-    // Draw dots at ends
-    ctx.fillStyle = '#fcd34d';
-    ctx.beginPath(); ctx.arc(measureStart.x, measureStart.y, 4/view.scale, 0, Math.PI*2); ctx.fill();
-    ctx.beginPath(); ctx.arc(measureEnd.x, measureEnd.y, 4/view.scale, 0, Math.PI*2); ctx.fill();
-    
-    // Calculate distance and degrees
-    const dx = measureEnd.x - measureStart.x;
-    const dy = measureEnd.y - measureStart.y;
-    const distPx = Math.sqrt(dx*dx + dy*dy);
-    const distCm = pxToCm(distPx);
-    
-    const cfg = getRobotCfg();
-    const wheelCircumCm = Math.PI * cfg.wheelDiamCm;
-    const degrees = (distCm / wheelCircumCm) * 360;
-    
-    // Draw label
-    const midX = (measureStart.x + measureEnd.x) / 2;
-    const midY = (measureStart.y + measureEnd.y) / 2;
-    
-    ctx.save();
-    ctx.translate(midX, midY - (15/view.scale));
-    ctx.scale(1/view.scale, 1/view.scale); // Keep text consistent size regardless of zoom
-    
-    const text1 = `${distCm.toFixed(1)} cm`;
-    const text2 = `${Math.round(degrees)}° turn`;
-    
-    ctx.font = 'bold 12px Inter';
-    const tW = Math.max(ctx.measureText(text1).width, ctx.measureText(text2).width);
-    
-    ctx.fillStyle = 'rgba(0,0,0,0.7)';
-    ctx.beginPath(); ctx.roundRect(-tW/2 - 8, -20, tW + 16, 36, 6); ctx.fill();
-    
-    ctx.fillStyle = '#fcd34d';
-    ctx.textAlign = 'center';
-    ctx.fillText(text1, 0, -6);
-    ctx.fillStyle = '#fff';
-    ctx.font = '10px Inter';
-    ctx.fillText(text2, 0, 8);
-    
-    ctx.restore();
-  }
-  
-  ctx.restore();
-}
-
-// ══════════════════════════════════════════════════
-// PYTHON PARSER -> SIM COMMANDS
-// ══════════════════════════════════════════════════
-function parseCode(rawCode) {
-    const funcs = {};
-    const funcRegex = /^def\s+([a-zA-Z0-9_]+)\s*\(\)\s*:([\s\S]*?)(?=\n^[a-zA-Z0-9_#]|\n*$)/gm;
-    let m;
-    while ((m = funcRegex.exec(rawCode)) !== null) funcs[m[1]] = m[2];
-
-    function resolve(funcName, depth=0) {
-        if(depth > 20) return '';
-        let body = funcs[funcName];
-        if (!body) return '';
-        const callRegex = /^([ \t]*)([a-zA-Z0-9_]+)\(\)\s*$/gm;
-        body = body.replace(callRegex, (match, indent, name) => {
-            if (funcs[name]) {
-                const resolved = resolve(name, depth + 1);
-                return resolved.split('\n').map(l => l.length > 0 ? indent + l.replace(/^[ \t]{4}/, '') : l).join('\n');
-            }
-            return match;
-        });
-        return body;
-    }
-
-    let expanded = funcs['run'] ? resolve('run') : rawCode;
-    const cmds = [];
-    const lines = expanded.split('\n').map(l=>l.trim()).filter(l=>l&&!l.startsWith('#')&&!l.startsWith('def '));
-
-    for(const line of lines){
-      let match;
-      if (match=line.match(/move_forward\s*\(.*?speed\s*=\s*([\d.]+).*?duration\s*=\s*([\d.]+)/))
-        { cmds.push({type:'move',speed:+match[1],duration:+match[2],dir:1}); continue; }
-      if (match=line.match(/move_backward\s*\(.*?speed\s*=\s*([\d.]+).*?duration\s*=\s*([\d.]+)/))
-        { cmds.push({type:'move',speed:+match[1],duration:+match[2],dir:-1}); continue; }
-      if (match=line.match(/turn\s*\(.*?degrees\s*=\s*(-?[\d.]+).*?speed\s*=\s*([\d.]+)/))
-        { cmds.push({type:'turn',degrees:+match[1],speed:+match[2]}); continue; }
-      if (match=line.match(/wait\s*\(\s*(?:seconds\s*=\s*)?([\d.]+)\s*\)/))
-        { cmds.push({type:'wait',duration:+match[1]}); continue; }
-      if (match=line.match(/line_follow_degrees\s*\(.*?speed\s*=\s*([\d.]+).*?degrees\s*=\s*([\d.]+)/))
-        { cmds.push({type:'line_follow',condition:'degrees',speed:+match[1],degrees:+match[2]}); continue; }
-      if (match=line.match(/line_follow_cross\s*\(.*?speed\s*=\s*([\d.]+)/))
-        { cmds.push({type:'line_follow',condition:'cross',speed:+match[1]}); continue; }
-      if (line.includes('stop_motors()')) { cmds.push({type:'stop'}); continue; }
-      if (match=line.match(/log\s*\(\s*f?["'`](.*?)["'`]\s*\)/)) { cmds.push({type:'log',msg:match[1]}); }
-    }
-    return cmds;
-}
-
-// ══════════════════════════════════════════════════
-// EV3 PARSER & HIERARCHICAL BUILDER
-// ══════════════════════════════════════════════════
-let ev3Zip = {}, ev3Mbxml = {}, ev3AllPrograms = {};
-
-async function importEV3File(event) {
-  const file = event.target.files[0];
-  if (!file) return;
-  addLog('📂 Loading ' + file.name + '...', 'inf');
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const rawZip = ev3UnzipRaw(bytes);
-  
-  for (const name of Object.keys(rawZip)) {
-    if (rawZip[name].compression === 8) ev3Zip[name] = await ev3Inflate(rawZip[name].data);
-    else ev3Zip[name] = rawZip[name].data;
-  }
-  
-  for (const name of Object.keys(ev3Zip)) {
-    if (name.endsWith('.mbxml')) {
-      const txt = ev3Decode(ev3Zip[name]);
-      ev3Mbxml[name.replace('.mbxml','')] = [...txt.matchAll(/ParamInfo Name="([^"]+)"/g)].map(m => m[1]);
-    }
-  }
-
-  const ev3Files = Object.keys(ev3Zip).filter(n => n.endsWith('.ev3p') && !n.endsWith('.mbxml'));
-  for (const p of ev3Files) {
-    const cmds = ev3ParseProgFlat(p);
-    if (cmds.length > 0) ev3AllPrograms[p] = cmds;
-  }
-
-  addLog('Loaded ' + Object.keys(ev3AllPrograms).length + ' functions.', 'inf');
-  buildEV3TreeUI(ev3AllPrograms, file.name);
-  switchTab('ev3');
-}
-
-function ev3ParseProgFlat(progName) {
-  const raw = ev3Zip[progName];
-  if (!raw) return [];
-  const txt = ev3Decode(raw);
-  const cmds = [];
-  const calls = [];
-  
-  const callRegex = /<ConfigurableMethodCall\b([\s\S]*?)<\/ConfigurableMethodCall>/g;
-  let m;
-  while ((m = callRegex.exec(txt)) !== null) {
-      const block = m[1];
-      const tMatch = block.match(/Target="([^"]+)"/);
-      const bMatch = block.match(/Bounds="([0-9.\-]+)/);
-      if(tMatch) {
-          calls.push({
-              target: tMatch[1].replace(/[\\]+/g, '').trim(),
-              x: bMatch ? parseFloat(bMatch[1]) : 0,
-              content: block
-          });
-      }
-  }
-  
-  // Sort from left to right to emulate sequence wire execution order
-  calls.sort((a,b) => a.x - b.x);
-
-  for(const call of calls) {
-    const target = call.target;
-    const vals = [...call.content.matchAll(/ConfiguredValue="([^"]+)"/g)].map(v => v[1]).slice(1);
-    const p = {};
-    (ev3Mbxml[target]||[]).forEach((n, i) => { if(vals[i]!==undefined) p[n]=vals[i]; });
-    
-    // EV3 block -> Sim Command mapping
-    const N = (k,def) => { const v=parseFloat(p[k]); return isNaN(v)?def:v; };
-    switch (target) {
-      case 'ForwardDegrees.ev3p': cmds.push({type:'move', speed:Math.abs(N('Power',50)), duration:N('Degrees',360)/360, dir:N('Power',50)>=0?1:-1}); break;
-      case 'BackwardDegrees.ev3p': cmds.push({type:'move', speed:Math.abs(N('Power',50)), duration:N('Degrees',360)/360, dir:-1}); break;
-      case 'Right.ev3p': cmds.push({type:'turn', degrees:N('Degrees',250)*0.25, speed:Math.abs(N('Power',50))}); break;
-      case 'Left.ev3p': cmds.push({type:'turn', degrees:-N('Degrees',250)*0.25, speed:Math.abs(N('Power',50))}); break;
-      case 'TrackDegrees.ev3p': cmds.push({type:'line_follow', condition:'degrees', speed:Math.abs(N('Power',50)), degrees:Math.abs(N('Degrees',360))}); break;
-      case 'TrackCross.ev3p': cmds.push({type:'line_follow', condition:'cross', speed:Math.abs(N('Power',50))}); break;
-      case 'Stop.ev3p': cmds.push({type:'stop'}); break;
-      default:
-        if (target.endsWith('.ev3p')) cmds.push({type:'call', target:target.replace('.ev3p','')});
-    }
-  }
-  return cmds;
-}
-
-function buildEV3TreeUI(allPrograms, filename) {
-  const treeEl = document.getElementById('ev3Tree');
-  document.getElementById('ev3ProgramTree').style.display = 'block';
-  document.getElementById('ev3FileLabel').textContent = filename;
-  treeEl.innerHTML = '';
-
-  const PREF = ['my_wro','main_run','runwro','Program'];
-  const pNames = Object.keys(allPrograms).sort((a,b)=>{
-    const ai=PREF.findIndex(p=>a.toLowerCase().includes(p.toLowerCase()));
-    const bi=PREF.findIndex(p=>b.toLowerCase().includes(p.toLowerCase()));
-    if(ai!==-1 && bi===-1) return -1; if(bi!==-1 && ai===-1) return 1;
-    return a.localeCompare(b);
-  });
-
-  const getSubCalls = (pn) => {
-    const rawCalls = (allPrograms[pn] || []).filter(c=>c.type==='call').map(c=>c.target);
-    const uniqueCalls = [...new Set(rawCalls)];
-    return uniqueCalls;
-  };
-
-  pNames.forEach(pn => {
-    const cleanName = pn.replace('.ev3p','');
-    const calls = getSubCalls(pn);
-    
-    const wrapper = document.createElement('div');
-    wrapper.className = 'ev3-module';
-
-    const header = document.createElement('div');
-    header.className = 'ev3-module-header';
-    
-    // Toggle logic for children
-    header.onclick = (e) => {
-      if(e.target.closest('.ev3-run-btn')) return; // let the run button handle its own click
-      document.querySelectorAll('.ev3-module-header').forEach(h=>h.classList.remove('active'));
-      header.classList.add('active');
-      const expand = header.querySelector('.ev3-module-expand');
-      const children = wrapper.querySelector('.ev3-module-children');
-      if (expand && children) {
-          expand.classList.toggle('open');
-          children.classList.toggle('open');
-      }
-      selectEV3Program(pn);
-    };
-
-    let headerHTML = `
-      <div class="ev3-module-expand ${calls.length>0?'':'invisible'}" style="width:10px;text-align:center">${calls.length>0?'▶':''}</div>
-      <span class="prog-icon" style="font-size:14px">🧩</span>
-      <span class="ev3-module-name">${cleanName}</span>
-      <span class="ev3-module-badge">${calls.length} sub</span>
-    `;
-    header.innerHTML = headerHTML;
-    wrapper.appendChild(header);
-
-    if (calls.length > 0) {
-      const childContainer = document.createElement('div');
-      childContainer.className = 'ev3-module-children';
-      calls.forEach(childTarget => {
-          const childEl = document.createElement('div');
-          childEl.className = 'ev3-child-item';
-          childEl.innerHTML = `
-              <span class="ev3-child-icon">↳</span>
-              <span class="ev3-child-name">${childTarget}</span>
-          `;
-          childContainer.appendChild(childEl);
-      });
-      wrapper.appendChild(childContainer);
-    }
-    
-    treeEl.appendChild(wrapper);
-  });
-  if(pNames.length>0) selectEV3Program(pNames[0]);
-}
-
-function selectEV3Program(pn) {
-  document.getElementById('ev3SelectedInfo').style.display='block';
-  document.getElementById('ev3SelectedName').textContent = pn.replace('.ev3p','');
-  document.getElementById('ev3ApplyBtn').onclick = () => applyEV3Commands(pn);
-}
-
-function applyEV3Commands(rootProg) {
-  const lines = ['#!/usr/bin/env python3', '# Extracted from EV3: ' + rootProg, ''];
-  const generated = new Set();
-
-  function genFunc(name) {
-    if (generated.has(name)) return;
-    generated.add(name);
-    const safeName = name.replace(/[^a-zA-Z0-9_]/g, '_');
-    const cmds = ev3AllPrograms[name+'.ev3p'] || [];
-    
-    cmds.filter(c=>c.type==='call').forEach(c=>genFunc(c.target));
-
-    lines.push(`def ${safeName}():`);
-    lines.push(`    log("► Running Module: ${name}")`);
-    let count=0;
-    cmds.forEach(c => {
-      if(c.type==='call') { lines.push(`    ${c.target.replace(/[^a-zA-Z0-9_]/g, '_')}()`); count++; }
-      else { lines.push(`    ${ev3CmdLine(c)}`); count++; }
+  if (full) {
+    sensors.forEach(comp => {
+      const off = {x:(comp.x-0.5)*c.bw, y:(comp.y-0.5)*c.bh};
+      ctx.beginPath(); ctx.arc(off.x, off.y, 6/view.scale, 0, Math.PI*2);
+      ctx.fillStyle = comp.type==='color' ? '#00ff88' : '#60a5fa'; ctx.fill();
     });
-    if(count===0) lines.push('    pass');
-    lines.push('');
+    const hasArm = Object.values(motors).some(m => m.role === 'arm');
+    if (hasArm) {
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(-8, c.bh/2, 16, 6);
+      const spread = robot.grabbedObject ? 6 : 14;
+      ctx.beginPath(); ctx.roundRect(-spread-2, c.bh/2+4, 4, 12, 2); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(spread-2, c.bh/2+4, 4, 12, 2); ctx.fill();
+    }
   }
+  ctx.restore();
 
-  genFunc(rootProg.replace('.ev3p',''));
-  const rootSafe = rootProg.replace('.ev3p','').replace(/[^a-zA-Z0-9_]/g, '_');
-  lines.push(`def run():`); lines.push(`    ${rootSafe}()`); lines.push(`run()`);
-
-  document.getElementById('codeArea').value = lines.join('\n');
-  switchTab('code'); countCmds();
-  addLog('✓ EV3 tree mapped to Python. Click ▶ RUN!', 'inf');
-}
-
-function ev3CmdLine(c) {
-  if (c.type==='move') return c.dir<0 ? `move_backward(speed=${c.speed}, duration=${c.duration})` : `move_forward(speed=${c.speed}, duration=${c.duration})`;
-  if (c.type==='turn') return `turn(degrees=${c.degrees}, speed=${c.speed})`;
-  if (c.type==='line_follow') return c.condition==='cross' ? `line_follow_cross(speed=${c.speed})` : `line_follow_degrees(speed=${c.speed}, degrees=${c.degrees})`;
-  if (c.type==='stop') return 'stop_motors()';
-  return '# Unknown command';
-}
-
-function ev3UnzipRaw(bytes) {
-  const files = {}; let i = 0;
-  while (i < bytes.length - 30) {
-    if (bytes[i]===0x50 && bytes[i+1]===0x4B && bytes[i+2]===0x03 && bytes[i+3]===0x04) {
-      const compression = bytes[i+8]|(bytes[i+9]<<8);
-      const compSize = (bytes[i+18]|(bytes[i+19]<<8)|(bytes[i+20]<<16)|(bytes[i+21]<<24))>>>0;
-      const nameLen = bytes[i+26]|(bytes[i+27]<<8), extraLen = bytes[i+28]|(bytes[i+29]<<8);
-      const name = new TextDecoder('utf-8',{fatal:false}).decode(bytes.slice(i+30, i+30+nameLen));
-      const dataStart = i+30+nameLen+extraLen;
-      if (name) files[name] = { data: bytes.slice(dataStart, dataStart+compSize), compression };
-      i = dataStart + compSize;
-    } else i++;
+  if (full) {
+    sensors.filter(c=>c.type==='color').forEach(comp => {
+      const wp = getSensorWorldPos(comp);
+      ctx.beginPath(); ctx.arc(wp.x, wp.y, 10/view.scale, 0, Math.PI*2);
+      ctx.strokeStyle = sampleColor(wp.x,wp.y).name==='Black' ? 'rgba(239,68,68,.9)' : 'rgba(0,255,136,.5)';
+      ctx.lineWidth = 2/view.scale; ctx.stroke();
+    });
   }
-  return files;
 }
-async function ev3Inflate(compressed) {
-  try {
-    const ds = new DecompressionStream('deflate-raw'), writer = ds.writable.getWriter(), reader = ds.readable.getReader();
-    writer.write(compressed); writer.close();
-    const chunks = []; let done = false;
-    while (!done) { const { value, done: d } = await reader.read(); if (value) chunks.push(value); done = d; }
-    const out = new Uint8Array(chunks.reduce((s,c)=>s+c.length,0));
-    let off=0; chunks.forEach(c=>{ out.set(c,off); off+=c.length; });
-    return out;
-  } catch(e) { return compressed; }
-}
-function ev3Decode(bytes) { let t = new TextDecoder('utf-8',{fatal:false}).decode(bytes); return t.charCodeAt(0)===0xFEFF?t.slice(1):t; }
-
 
 // ══════════════════════════════════════════════════
-// SCRATCH BLOCKS & EDITOR MODE
+// MEASURE TAB — TOOLS & RENDER
 // ══════════════════════════════════════════════════
-let editorMode = 'block';
+let mTool = 'pan';
+let mIsPanning=false, mPanStart={x:0,y:0};
+let mDistDragging=false, mDistStart=null, mDistEnd=null;
+let angleStage=0, anglePts=[];
+let mHoverWorld=null;
+let measurements = [];
+let measCounter = 0;
 
-function setEditorMode(mode) {
-  editorMode = mode;
-  document.getElementById('btnModeBlock').classList.toggle('active', mode === 'block');
-  document.getElementById('btnModeText').classList.toggle('active', mode === 'text');
-  document.getElementById('blockEditorUI').style.display = mode === 'block' ? 'flex' : 'none';
-  document.getElementById('pythonEditorUI').style.display = mode === 'text' ? 'flex' : 'none';
+function setMTool(t) {
+  mTool = t;
+  document.querySelectorAll('#viewMeasure .tool-btn').forEach(b=>b.classList.remove('active'));
+  if (t==='pan') document.getElementById('mBtnPan').classList.add('active');
+  if (t==='distance') document.getElementById('mBtnDistance').classList.add('active');
+  if (t==='angle') document.getElementById('mBtnAngle').classList.add('active');
+  measureCanvas.style.cursor = t==='pan' ? 'grab' : 'crosshair';
+  mDistDragging=false; mDistStart=null; mDistEnd=null; angleStage=0; anglePts=[];
+  renderMeasure();
 }
 
-function lbDragStart(e, type) {
-  e.dataTransfer.setData('type', type);
+measureCanvas.addEventListener('pointerdown', e => {
+  const r = measureCanvas.getBoundingClientRect();
+  const w = screenToWorld(viewMeasure, e.clientX-r.left, e.clientY-r.top);
+  if (mTool === 'distance' && e.button===0) {
+    mDistDragging = true; mDistStart = w; mDistEnd = w; renderMeasure(); return;
+  }
+  if (mTool === 'angle' && e.button===0) {
+    anglePts.push(w);
+    if (anglePts.length === 3) {
+      const deg = computeAngleDeg(anglePts[1], anglePts[0], anglePts[2]);
+      measCounter++;
+      measurements.push({ id:'meas_'+Date.now(), type:'angle', p1:anglePts[0], vertex:anglePts[1], p2:anglePts[2], angleDeg:deg, label:'A'+measCounter });
+      addLog(`📐 Angle A${measCounter}: ${deg.toFixed(1)}°`, 'inf');
+      anglePts = [];
+      refreshMeasList();
+    }
+    renderMeasure(); return;
+  }
+  if (mTool === 'pan' || e.button===1 || e.buttons===4) {
+    mIsPanning=true; mPanStart={x:e.clientX-viewMeasure.x, y:e.clientY-viewMeasure.y};
+    measureCanvas.style.cursor='grabbing';
+  }
+});
+window.addEventListener('pointermove', e => {
+  if (mIsPanning) { viewMeasure.x=e.clientX-mPanStart.x; viewMeasure.y=e.clientY-mPanStart.y; renderMeasure(); updateZoomLabel(viewMeasure, measureCanvas); }
+  const r = measureCanvas.getBoundingClientRect();
+  const w = screenToWorld(viewMeasure, e.clientX-r.left, e.clientY-r.top);
+  mHoverWorld = w;
+  document.getElementById('measCoord').textContent = 'X:'+pxToCm(w.x).toFixed(1)+'cm  Y:'+pxToCm(w.y).toFixed(1)+'cm';
+  if (mDistDragging) { mDistEnd = w; renderMeasure(); }
+  else if (mTool==='angle' && anglePts.length>0) renderMeasure();
+});
+window.addEventListener('pointerup', () => {
+  mIsPanning = false;
+  if (measureCanvas.style) measureCanvas.style.cursor = mTool==='pan' ? 'grab' : 'crosshair';
+  if (mDistDragging) {
+    mDistDragging = false;
+    if (mDistStart && mDistEnd) {
+      const distCm = pxToCm(Math.hypot(mDistEnd.x-mDistStart.x, mDistEnd.y-mDistStart.y));
+      if (distCm > 0.3) {
+        measCounter++;
+        measurements.push({ id:'meas_'+Date.now(), type:'distance', p1:mDistStart, p2:mDistEnd, distCm, label:'M'+measCounter });
+        addLog(`📏 Distance M${measCounter}: ${distCm.toFixed(1)}cm`, 'inf');
+        refreshMeasList();
+      }
+    }
+    mDistStart = null; mDistEnd = null; renderMeasure();
+  }
+});
+measureCanvas.addEventListener('wheel', e => { e.preventDefault(); const r=measureCanvas.getBoundingClientRect(); zoomStep(viewMeasure, measureCanvas, e.deltaY<0?.12:-.12, e.clientX-r.left, e.clientY-r.top); }, {passive:false});
+measureCanvas.addEventListener('dragover', e=>e.preventDefault());
+measureCanvas.addEventListener('drop', e => { e.preventDefault(); const f=e.dataTransfer.files[0]; if(f&&f.type.startsWith('image/')) loadMatFromFile(f); });
+
+function computeAngleDeg(vertex, p1, p2) {
+  const v1x=p1.x-vertex.x, v1y=p1.y-vertex.y, v2x=p2.x-vertex.x, v2y=p2.y-vertex.y;
+  const dot = v1x*v2x + v1y*v2y;
+  const mag1 = Math.hypot(v1x,v1y), mag2 = Math.hypot(v2x,v2y);
+  if (mag1===0 || mag2===0) return 0;
+  let cos = dot/(mag1*mag2); cos = Math.max(-1, Math.min(1, cos));
+  return Math.acos(cos) * 180 / Math.PI;
 }
-function lbDragOver(e) {
-  e.preventDefault();
-  const stack = document.getElementById('blockStack');
-  stack.classList.add('drag-over-indicator');
+function clearMeasurements() { measurements = []; refreshMeasList(); renderMeasure(); }
+function deleteMeasurement(id) { measurements = measurements.filter(m=>m.id!==id); refreshMeasList(); renderMeasure(); }
+function refreshMeasList() {
+  const list = document.getElementById('measList');
+  const hint = document.getElementById('measEmptyHint');
+  hint.style.display = measurements.length ? 'none' : 'block';
+  list.innerHTML = measurements.slice().reverse().map(m => {
+    const icon = m.type==='distance' ? '📏' : '📐';
+    const val = m.type==='distance' ? m.distCm.toFixed(1)+' cm' : m.angleDeg.toFixed(1)+'°';
+    return `<div class="meas-row">
+      <span class="meas-icon">${icon}</span>
+      <div class="meas-body"><div class="meas-label">${m.label}</div><div class="meas-val">${val}</div></div>
+      <span class="meas-del" onclick="deleteMeasurement('${m.id}')">✕</span>
+    </div>`;
+  }).join('');
 }
+
+function drawMeasureLine(ctx, view, p1, p2, color, label) {
+  ctx.beginPath(); ctx.moveTo(p1.x,p1.y); ctx.lineTo(p2.x,p2.y);
+  ctx.strokeStyle = color; ctx.lineWidth = 3/view.scale; ctx.setLineDash([8/view.scale,8/view.scale]); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(p1.x,p1.y,4/view.scale,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(p2.x,p2.y,4/view.scale,0,Math.PI*2); ctx.fill();
+  if (label) {
+    const midX=(p1.x+p2.x)/2, midY=(p1.y+p2.y)/2;
+    drawLabelBadge(ctx, view, midX, midY-15/view.scale, label);
+  }
+}
+function drawLabelBadge(ctx, view, x, y, text) {
+  ctx.save(); ctx.translate(x,y); ctx.scale(1/view.scale, 1/view.scale);
+  ctx.font = 'bold 12px Inter';
+  const tW = ctx.measureText(text).width;
+  ctx.fillStyle = 'rgba(0,0,0,0.7)';
+  ctx.beginPath(); ctx.roundRect(-tW/2-8,-16,tW+16,26,6); ctx.fill();
+  ctx.fillStyle = '#fcd34d'; ctx.textAlign='center'; ctx.fillText(text,0,2);
+  ctx.restore();
+}
+function drawAngleMeasurement(ctx, view, m, colorRays, colorLabel, label) {
+  ctx.beginPath(); ctx.moveTo(m.vertex.x,m.vertex.y); ctx.lineTo(m.p1.x,m.p1.y);
+  ctx.moveTo(m.vertex.x,m.vertex.y); ctx.lineTo(m.p2.x,m.p2.y);
+  ctx.strokeStyle = colorRays; ctx.lineWidth = 3/view.scale; ctx.setLineDash([8/view.scale,8/view.scale]); ctx.stroke(); ctx.setLineDash([]);
+  [m.p1, m.vertex, m.p2].forEach(pt => { ctx.beginPath(); ctx.arc(pt.x,pt.y,4/view.scale,0,Math.PI*2); ctx.fillStyle=colorRays; ctx.fill(); });
+  drawLabelBadge(ctx, view, m.vertex.x, m.vertex.y - 20/view.scale, label);
+}
+
+function renderMeasure() {
+  mCtx.clearRect(0,0,measureCanvas.width,measureCanvas.height);
+  mCtx.save(); mCtx.translate(viewMeasure.x, viewMeasure.y); mCtx.scale(viewMeasure.scale, viewMeasure.scale);
+  drawMat(mCtx);
+  drawObjects(mCtx, viewMeasure, 0.55);
+  drawRobot(mCtx, viewMeasure, false);
+
+  measurements.forEach(m => {
+    if (m.type==='distance') drawMeasureLine(mCtx, viewMeasure, m.p1, m.p2, '#fcd34d', m.label+': '+m.distCm.toFixed(1)+'cm');
+    else drawAngleMeasurement(mCtx, viewMeasure, m, '#67e8f9', '#67e8f9', m.label+': '+m.angleDeg.toFixed(1)+'°');
+  });
+
+  if (mTool==='distance' && mDistDragging && mDistStart && mDistEnd) {
+    const distCm = pxToCm(Math.hypot(mDistEnd.x-mDistStart.x, mDistEnd.y-mDistStart.y));
+    drawMeasureLine(mCtx, viewMeasure, mDistStart, mDistEnd, '#fcd34d', distCm.toFixed(1)+' cm');
+  }
+  if (mTool==='angle' && anglePts.length>0 && mHoverWorld) {
+    const pts = anglePts.concat([mHoverWorld]);
+    if (pts.length===2) {
+      mCtx.beginPath(); mCtx.moveTo(pts[0].x,pts[0].y); mCtx.lineTo(pts[1].x,pts[1].y);
+      mCtx.strokeStyle='#67e8f9'; mCtx.lineWidth=3/viewMeasure.scale; mCtx.setLineDash([8/viewMeasure.scale,8/viewMeasure.scale]); mCtx.stroke(); mCtx.setLineDash([]);
+    } else if (pts.length===3) {
+      const deg = computeAngleDeg(pts[0], anglePts[0], pts[2]);
+      drawAngleMeasurement(mCtx, viewMeasure, {p1:anglePts[0], vertex:pts[0], p2:pts[2]}, '#67e8f9', '#67e8f9', deg.toFixed(1)+'°');
+    }
+  }
+  mCtx.restore();
+}
+
+// ══════════════════════════════════════════════════
+// PLAN TAB — TOOLS
+// ══════════════════════════════════════════════════
+let pTool = 'pan';
+let pIsPanning=false, pPanStart={x:0,y:0};
+let placeMode = false;
+let draggingObj = null;
+
+function setPTool(t) {
+  pTool = t;
+  document.querySelectorAll('#viewPlan .tool-btn').forEach(b=>{ if(b.id!=='btnTrail') b.classList.remove('active'); });
+  if (t==='pan') document.getElementById('pBtnPan').classList.add('active');
+  if (t==='robotstart') document.getElementById('pBtnRobot').classList.add('active');
+  if (t==='object') document.getElementById('pBtnObject').classList.add('active');
+  placeMode = (t==='robotstart');
+  document.body.classList.toggle('place-mode', placeMode);
+  planCanvas.style.cursor = t==='pan' ? 'grab' : 'crosshair';
+}
+
+planCanvas.addEventListener('pointerdown', e => {
+  const r = planCanvas.getBoundingClientRect();
+  const w = screenToWorld(viewPlan, e.clientX-r.left, e.clientY-r.top);
+
+  if (pTool === 'robotstart' && e.button===0) {
+    robot.x = w.x; robot.y = w.y;
+    document.getElementById('cfgStartXcm').value = pxToCm(w.x).toFixed(1);
+    document.getElementById('cfgStartYcm').value = pxToCm(w.y).toFixed(1);
+    addLog('✓ Start set → '+pxToCm(w.x).toFixed(1)+'cm, '+pxToCm(w.y).toFixed(1)+'cm', 'wrn');
+    setPTool('pan');
+    renderPlan();
+    return;
+  }
+  if (pTool === 'object' && e.button===0) {
+    for (let i = missionObjects.length - 1; i >= 0; i--) {
+      const obj = missionObjects[i];
+      if (w.x > obj.x - obj.w/2 && w.x < obj.x + obj.w/2 && w.y > obj.y - obj.h/2 && w.y < obj.y + obj.h/2) {
+        draggingObj = obj; return;
+      }
+    }
+    const color = document.getElementById('objColorPicker').value || '#f43f5e';
+    addMissionObject(w.x, w.y, color);
+    renderPlan();
+    return;
+  }
+  if (pTool==='pan' || e.button===1 || e.buttons===4) {
+    pIsPanning=true; pPanStart={x:e.clientX-viewPlan.x, y:e.clientY-viewPlan.y};
+    planCanvas.style.cursor='grabbing';
+  }
+});
+window.addEventListener('pointermove', e => {
+  if (pIsPanning) { viewPlan.x=e.clientX-pPanStart.x; viewPlan.y=e.clientY-pPanStart.y; renderPlan(); updateZoomLabel(viewPlan, planCanvas); }
+  if (!planInitialized) return;
+  const r = planCanvas.getBoundingClientRect();
+  const w = screenToWorld(viewPlan, e.clientX-r.left, e.clientY-r.top);
+  if (draggingObj) { draggingObj.x = w.x; draggingObj.y = w.y; renderPlan(); }
+  const matW = matImage ? matImage.width : matCanvas.width, matH = matImage ? matImage.height : matCanvas.height;
+  if (w.x>=0 && w.y>=0 && w.x<=matW && w.y<=matH) {
+    document.getElementById('planCoord').textContent = 'X:'+pxToCm(w.x).toFixed(1)+'cm  Y:'+pxToCm(w.y).toFixed(1)+'cm  θ:'+Math.round(robot.angle)+'°';
+  }
+});
+window.addEventListener('pointerup', () => {
+  pIsPanning = false; draggingObj = null;
+  if (planCanvas.style) planCanvas.style.cursor = pTool==='pan' ? 'grab' : 'crosshair';
+});
+planCanvas.addEventListener('contextmenu', e => {
+  if (pTool === 'object') {
+    e.preventDefault();
+    const r = planCanvas.getBoundingClientRect();
+    const w = screenToWorld(viewPlan, e.clientX-r.left, e.clientY-r.top);
+    for (let i = missionObjects.length - 1; i >= 0; i--) {
+      const obj = missionObjects[i];
+      if (w.x > obj.x - obj.w/2 && w.x < obj.x + obj.w/2 && w.y > obj.y - obj.h/2 && w.y < obj.y + obj.h/2) {
+        missionObjects.splice(i, 1); refreshObjectList(); addLog('Deleted object.', 'inf'); renderPlan(); return;
+      }
+    }
+  }
+});
+planCanvas.addEventListener('wheel', e => { e.preventDefault(); const r=planCanvas.getBoundingClientRect(); zoomStep(viewPlan, planCanvas, e.deltaY<0?.12:-.12, e.clientX-r.left, e.clientY-r.top); }, {passive:false});
+planCanvas.addEventListener('dragover', e=>e.preventDefault());
+planCanvas.addEventListener('drop', e => { e.preventDefault(); const f=e.dataTransfer.files[0]; if(f&&f.type.startsWith('image/')) loadMatFromFile(f); });
+
+function renderPlan() {
+  if (!planCanvas.width || !planCanvas.height) return;
+  pCtx.clearRect(0,0,planCanvas.width,planCanvas.height);
+  pCtx.save(); pCtx.translate(viewPlan.x, viewPlan.y); pCtx.scale(viewPlan.scale, viewPlan.scale);
+  drawMat(pCtx);
+  drawObjects(pCtx, viewPlan, 1);
+  drawRobot(pCtx, viewPlan, true);
+  pCtx.restore();
+}
+
+// ══════════════════════════════════════════════════
+// MISSION LOGIC BLOCKS
+// ══════════════════════════════════════════════════
+function lbDragStart(e, type) { e.dataTransfer.setData('type', type); }
+function lbDragOver(e) { e.preventDefault(); document.getElementById('blockWorkspace').classList.add('drag-over-indicator'); }
 function lbDrop(e) {
   e.preventDefault();
-  const stack = document.getElementById('blockStack');
-  stack.classList.remove('drag-over-indicator');
+  document.getElementById('blockWorkspace').classList.remove('drag-over-indicator');
   const type = e.dataTransfer.getData('type');
-  if(!type) return;
-  
+  if (!type) return;
   const div = document.createElement('div');
   div.className = 'logic-block';
   div.dataset.btype = type;
-  
-  if(type === 'forward' || type === 'backward') {
+
+  if (type==='forward' || type==='backward') {
     div.style.background = '#3b82f6';
-    div.innerHTML = `<div class="lb-label">${type==='forward'?'⇧ Forward':'⇩ Backward'}</div> <input type="number" class="lb-input" value="10"> <select class="lb-select"><option value="cm">cm</option><option value="deg">°</option></select> <div class="lb-del" onclick="this.parentElement.remove()">✕</div>`;
-  } else if(type === 'turn_right' || type === 'turn_left') {
+    div.innerHTML = `<span>${type==='forward'?'⇧ Forward':'⇩ Backward'}</span><input type="number" class="lb-input" value="10"><select class="lb-select"><option value="cm">cm</option><option value="deg">°</option></select><span class="lb-del" onclick="this.parentElement.remove()">✕</span>`;
+  } else if (type==='turn_right' || type==='turn_left') {
     div.style.background = '#8b5cf6';
-    div.innerHTML = `<div class="lb-label">${type==='turn_right'?'↻ Right':'↺ Left'}</div> <input type="number" class="lb-input" value="90"> ° <div class="lb-del" onclick="this.parentElement.remove()">✕</div>`;
-  } else if(type === 'wait') {
+    div.innerHTML = `<span>${type==='turn_right'?'↻ Right':'↺ Left'}</span><input type="number" class="lb-input" value="90">°<span class="lb-del" onclick="this.parentElement.remove()">✕</span>`;
+  } else if (type==='wait') {
     div.style.background = '#f43f5e';
-    div.innerHTML = `<div class="lb-label">⏱ Wait</div> <input type="number" class="lb-input" value="1.0"> sec <div class="lb-del" onclick="this.parentElement.remove()">✕</div>`;
-  } else if(type === 'motor') {
+    div.innerHTML = `<span>⏱ Wait</span><input type="number" class="lb-input" value="1.0">sec<span class="lb-del" onclick="this.parentElement.remove()">✕</span>`;
+  } else if (type==='line_follow') {
+    div.style.background = '#14b8a6';
+    div.innerHTML = `<span>🛤 Follow</span><select class="lb-select lb-lf-mode"><option value="distance">Until cm</option><option value="cross">Until line cross</option></select><input type="number" class="lb-input lb-lf-dist" value="30" style="width:38px;">cm<span class="lb-del" onclick="this.parentElement.remove()">✕</span>`;
+  } else if (type==='motor') {
     div.style.background = '#f59e0b';
-    div.innerHTML = `<div class="lb-label">⚙ Motor</div> <select class="lb-select"><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option></select> <select class="lb-select lb-action"><option value="spin">Spin</option><option value="grab">Grab & Hold</option><option value="release">Release Object</option></select> <input type="number" class="lb-input" value="50" style="width:34px;"> % <div class="lb-del" onclick="this.parentElement.remove()">✕</div>`;
+    div.innerHTML = `<span>⚙ Motor</span><select class="lb-select"><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option></select><select class="lb-select lb-action"><option value="spin">Spin</option><option value="grab">Grab &amp; Hold</option><option value="release">Release</option></select><input type="number" class="lb-input" value="50" style="width:34px;">%<span class="lb-del" onclick="this.parentElement.remove()">✕</span>`;
+  } else { return; }
+
+  document.getElementById('blockStack').appendChild(div);
+}
+
+function compileBlocksToQueue() {
+  const blocks = document.getElementById('blockStack').children;
+  const cfg = getRobotCfg();
+  const wheelCircumCm = Math.PI * cfg.wheelDiamCm;
+  const queue = [];
+  for (let i=0; i<blocks.length; i++) {
+    const b = blocks[i], type = b.dataset.btype, inputs = b.querySelectorAll('.lb-input');
+    if (type==='forward' || type==='backward') {
+      let val = parseFloat(inputs[0].value) || 10;
+      const unit = b.querySelector('.lb-select').value;
+      let cm = unit==='deg' ? (val/360)*wheelCircumCm : val;
+      const spd = 0.5 * wheelCircumCm;
+      queue.push({ type:'move', dir: type==='forward'?1:-1, speed:50, duration: cm/spd });
+    } else if (type==='turn_right' || type==='turn_left') {
+      const deg = parseFloat(inputs[0].value) || 90;
+      queue.push({ type:'turn', degrees: type==='turn_right'?deg:-deg, speed:50 });
+    } else if (type==='wait') {
+      queue.push({ type:'wait', duration: parseFloat(inputs[0].value) || 1.0 });
+    } else if (type==='line_follow') {
+      const mode = b.querySelector('.lb-lf-mode').value;
+      if (mode === 'cross') queue.push({ type:'line_follow', condition:'cross', speed:35 });
+      else queue.push({ type:'line_follow', condition:'distance', speed:35, distanceCm: parseFloat(b.querySelector('.lb-lf-dist').value) || 30 });
+    } else if (type==='motor') {
+      const port = b.querySelectorAll('.lb-select')[0].value;
+      const action = b.querySelectorAll('.lb-select')[1].value;
+      const pwr = parseFloat(inputs[0].value) || 50;
+      if (action==='grab' || action==='release') queue.push({ type:'arm_action', port, action, duration:0.5 });
+      else { queue.push({ type:'log', msg:`⚙ Motor ${port} spinning at ${pwr}%` }); queue.push({ type:'wait', duration:1.0 }); }
+    }
   }
-  
-  stack.appendChild(div);
+  return queue;
 }
 
 // ══════════════════════════════════════════════════
-// PHYSICS & SIM LOOP
+// SIMULATION ENGINE
 // ══════════════════════════════════════════════════
-let simPaused = false;
+let simRunning=false, simPaused=false, simTime=0, distTraveled=0;
+let commandQueue=[], currentCmd=null, cmdProgress=0;
+let simSpeedMul=1.5, showTrail=true, lastFrameTime=null, animFrame=null;
 
 function toggleRun() { simRunning ? pauseSim() : startSim(); }
 
-function startSim(keepPosition = false) {
+function startSim(keepPosition=false) {
   if (simPaused && !keepPosition) {
-    simPaused = false;
-    simRunning = true;
-    lastFrameTime = performance.now();
-    document.getElementById('runBtn').textContent='⏸ PAUSE'; document.getElementById('runBtn').className='btn btn-warn'; document.getElementById('runHereBtn').style.display='none';
+    simPaused=false; simRunning=true; lastFrameTime=performance.now();
+    document.getElementById('runBtn').textContent='⏸ PAUSE'; document.getElementById('runBtn').className='btn btn-warn';
+    document.getElementById('runHereBtn').style.display='none';
     addLog('▶ Simulation resumed.', 'inf');
     animFrame=requestAnimationFrame(simLoop);
     return;
   }
-  
-  commandQueue = [];
-  if (editorMode === 'text') {
-    const area = document.getElementById('codeArea');
-    let code = area.value;
-    if (area.selectionStart !== area.selectionEnd) {
-       code = code.substring(area.selectionStart, area.selectionEnd);
-       addLog('Running selection only.', 'inf');
-    }
-    commandQueue = parseCode(code);
+  commandQueue = compileBlocksToQueue();
+  if (!commandQueue.length) return addLog('No mission logic found. Drag some blocks in first!', 'wrn');
+  if (!keepPosition) {
+    const s=getStartCfg(); robot.x=s.x; robot.y=s.y; robot.angle=s.a;
+    robot.grabbedObject=null; distTraveled=0;
+    tCtx.clearRect(0,0,planTrailCanvas.width,planTrailCanvas.height);
   } else {
-    // Compile Scratch Blocks into Command Queue
-    const blocks = document.getElementById('blockStack').children;
-    const cfg = getRobotCfg();
-    const PX_PER_CM = pxPerCm;
-    
-    for(let i=0; i<blocks.length; i++) {
-        const b = blocks[i];
-        const type = b.dataset.btype;
-        const inputs = b.querySelectorAll('.lb-input');
-        
-        if(type === 'forward' || type === 'backward') {
-            let val = parseFloat(inputs[0].value) || 10;
-            let unit = b.querySelector('.lb-select').value;
-            let cm = val;
-            
-            // If user selected degrees, calculate linear distance travelled
-            const wheelCircumCm = Math.PI * cfg.wheelDiamCm;
-            if (unit === 'deg') {
-                cm = (val / 360) * wheelCircumCm;
-            }
-            
-            // time = distance / speed. Use default speed 50% = 50% of max speed.
-            // Max speed = wheelCircumCm/sec. 
-            const spd = (50/100) * wheelCircumCm; // cm/sec
-            const duration = cm / spd;
-            commandQueue.push({ type:'move', dir: type==='forward'?1:-1, speed:50, duration });
-        } else if(type === 'turn_right' || type === 'turn_left') {
-            const deg = parseFloat(inputs[0].value) || 90;
-            commandQueue.push({ type:'turn', degrees: type==='turn_right'?deg:-deg, speed:50 });
-        } else if(type === 'wait') {
-            const sec = parseFloat(inputs[0].value) || 1.0;
-            commandQueue.push({ type:'wait', duration: sec });
-        } else if(type === 'motor') {
-            const port = b.querySelectorAll('.lb-select')[0].value;
-            const action = b.querySelectorAll('.lb-select')[1].value;
-            const pwr = parseFloat(inputs[0].value) || 50;
-            if (action === 'grab' || action === 'release') {
-                commandQueue.push({ type:'arm_action', port, action, duration: 0.5 });
-            } else {
-                commandQueue.push({ type:'log', msg:`⚙ Motor ${port} spinning at ${pwr}%` });
-                commandQueue.push({ type:'wait', duration: 1.0 }); // stub wait for motor action
-            }
-        }
-    }
-  }
-  
-  if(!commandQueue.length) return addLog('No commands found. Build blocks or write code!','wrn');
-  if(!keepPosition) {
-      const s=getStartCfg(); robot.x=s.x; robot.y=s.y; robot.angle=s.a;
-      distTraveled=0;
-      tCtx.clearRect(0,0,trailCanvas.width,trailCanvas.height);
-  } else {
-      addLog('Resuming from current coordinates.', 'inf');
+    addLog('Resuming from current coordinates.', 'inf');
   }
   simTime=0; currentCmd=null; cmdProgress=0; simRunning=true; simPaused=false; lastFrameTime=null;
-  document.getElementById('runBtn').textContent='⏸ PAUSE'; document.getElementById('runBtn').className='btn btn-warn'; document.getElementById('stopBtn').style.display=''; document.getElementById('runHereBtn').style.display='none';
-  addLog(`Started — ${commandQueue.length} top-level cmds`,'inf');
+  document.getElementById('runBtn').textContent='⏸ PAUSE'; document.getElementById('runBtn').className='btn btn-warn';
+  document.getElementById('stopBtn').style.display=''; document.getElementById('runHereBtn').style.display='none';
+  document.getElementById('statusDot').className='dot run'; document.getElementById('statusText').textContent='RUNNING';
+  addLog(`Started — ${commandQueue.length} step(s)`, 'inf');
   animFrame=requestAnimationFrame(simLoop);
 }
 function pauseSim() {
-  simRunning = false;
-  simPaused = true;
-  if(animFrame) cancelAnimationFrame(animFrame);
-  document.getElementById('runBtn').textContent='▶ RESUME'; document.getElementById('runBtn').className='btn btn-success'; document.getElementById('runHereBtn').style.display='';
+  simRunning=false; simPaused=true; if (animFrame) cancelAnimationFrame(animFrame);
+  document.getElementById('runBtn').textContent='▶ RESUME'; document.getElementById('runBtn').className='btn btn-success';
+  document.getElementById('runHereBtn').style.display='';
+  document.getElementById('statusDot').className='dot'; document.getElementById('statusText').textContent='PAUSED';
   addLog('⏸ Simulation paused.', 'wrn');
 }
 function stopSim() {
-  simRunning=false; simPaused=false; if(animFrame) cancelAnimationFrame(animFrame);
-  document.getElementById('runBtn').textContent='▶ RUN'; document.getElementById('runBtn').className='btn btn-success'; document.getElementById('stopBtn').style.display='none'; document.getElementById('runHereBtn').style.display='';
+  simRunning=false; simPaused=false; if (animFrame) cancelAnimationFrame(animFrame);
+  document.getElementById('runBtn').textContent='▶ RUN'; document.getElementById('runBtn').className='btn btn-success';
+  document.getElementById('stopBtn').style.display='none'; document.getElementById('runHereBtn').style.display='';
+  document.getElementById('statusDot').className='dot done'; document.getElementById('statusText').textContent='IDLE';
+  resetMotorCards();
   addLog('■ Simulation stopped.', 'err');
 }
 
 function simLoop(ts) {
-  if(!simRunning) return;
-  if(!lastFrameTime) lastFrameTime=ts;
-  const dt=Math.min((ts-lastFrameTime)/1000, 0.05)*simSpeedMul; lastFrameTime=ts;
-  simTime+=dt;
+  if (!simRunning) return;
+  if (!lastFrameTime) lastFrameTime=ts;
+  const dt = Math.min((ts-lastFrameTime)/1000, 0.05) * simSpeedMul; lastFrameTime=ts;
+  simTime += dt;
 
-  if(!currentCmd&&!commandQueue.length){ stopSim(); return addLog('Simulation complete ✓','inf'); }
-  if(!currentCmd){ currentCmd=commandQueue.shift(); cmdProgress=0; if(currentCmd.type==='log') addLog(currentCmd.msg,'bot'); }
-  
-  if(currentCmd && tickCmd(currentCmd, dt)){ currentCmd=null; }
+  if (!currentCmd && !commandQueue.length) {
+    stopSim(); document.getElementById('statusDot').className='dot done'; document.getElementById('statusText').textContent='DONE';
+    addLog('Simulation complete ✓', 'inf'); return;
+  }
+  if (!currentCmd) { currentCmd=commandQueue.shift(); cmdProgress=0; if (currentCmd.type==='log') addLog(currentCmd.msg, 'bot'); }
+  if (currentCmd && tickCmd(currentCmd, dt)) currentCmd=null;
 
-  updateSensorUI(); render();
+  updateSensorUI(); renderPlan();
   const dCm = pxToCm(distTraveled);
   document.getElementById('timeTag').textContent='T: '+simTime.toFixed(2)+'s';
   document.getElementById('distTag').textContent='D: '+dCm.toFixed(1)+'cm';
@@ -1870,212 +1484,129 @@ function simLoop(ts) {
 function tickCmd(cmd, dt) {
   const cfg = getRobotCfg(), wheelCircumCm = Math.PI * cfg.wheelDiamCm, PX_PER_SEC_100 = wheelCircumCm * pxPerCm;
   const ar = robot.angle * Math.PI/180;
+  const matW = matImage ? matImage.width : matCanvas.width, matH = matImage ? matImage.height : matCanvas.height;
 
   if (cmd.type==='move') {
     const spd = (cmd.speed/100) * PX_PER_SEC_100;
     const dx = Math.sin(ar)*spd*dt*cmd.dir, dy = -Math.cos(ar)*spd*dt*cmd.dir;
-    robot.x=Math.max(0,Math.min(matImage?matImage.width:2000,robot.x+dx)); robot.y=Math.max(0,Math.min(matImage?matImage.height:1000,robot.y+dy));
-    distTraveled+=Math.hypot(dx,dy); cmdProgress+=dt;
-    
-    // Physics Collision Push (only if object is not grabbed)
+    robot.x = Math.max(0, Math.min(matW, robot.x+dx)); robot.y = Math.max(0, Math.min(matH, robot.y+dy));
+    distTraveled += Math.hypot(dx,dy); cmdProgress += dt;
+    setMotorDrivePct(cmd.speed * cmd.dir, cmd.speed * cmd.dir);
+
     const robotRadius = Math.max(cfg.bw, cfg.bh) * 0.4;
-    simObjects.forEach(obj => {
-       if (robot.grabbedObject === obj) return; // Skip pushed calculation for grabbed item
-       const distObj = Math.hypot(robot.x - obj.x, robot.y - obj.y);
-       if (distObj < robotRadius + obj.w/2) {
-           obj.x += dx;
-           obj.y += dy;
-       }
+    missionObjects.forEach(obj => {
+      if (robot.grabbedObject === obj) return;
+      if (Math.hypot(robot.x-obj.x, robot.y-obj.y) < robotRadius + obj.w/2) { obj.x += dx; obj.y += dy; }
     });
-
-    // Move grabbed object along with robot
-    if (robot.grabbedObject) {
-       robot.grabbedObject.x += dx;
-       robot.grabbedObject.y += dy;
-    }
-
-    if(showTrail){ tCtx.fillStyle='rgba(59,130,246,0.3)'; tCtx.fillRect(robot.x,robot.y,3,3); }
-    return cmdProgress>=cmd.duration;
+    if (robot.grabbedObject) { robot.grabbedObject.x += dx; robot.grabbedObject.y += dy; }
+    if (showTrail) { tCtx.fillStyle='rgba(59,130,246,0.3)'; tCtx.fillRect(robot.x,robot.y,3,3); }
+    return cmdProgress >= cmd.duration;
   }
+
   if (cmd.type==='turn') {
     const rate = (cmd.speed/100) * ((wheelCircumCm / (Math.PI * pxToCm(cfg.wb))) * 360);
     const step = rate*dt*(cmd.degrees>=0?1:-1);
-    robot.angle+=step; cmdProgress+=Math.abs(step);
-    
-    // Physics Collision Sweep (Knock objects away radially)
+    robot.angle += step; cmdProgress += Math.abs(step);
+    setMotorDrivePct(cmd.degrees>=0?cmd.speed:-cmd.speed, cmd.degrees>=0?-cmd.speed:cmd.speed);
+
     const robotRadius = Math.max(cfg.bw, cfg.bh) * 0.45;
-    simObjects.forEach(obj => {
-       if (robot.grabbedObject === obj) return; // Skip pushed calculation for grabbed item
-       const dx = obj.x - robot.x, dy = obj.y - robot.y;
-       const distObj = Math.hypot(dx, dy);
-       if (distObj < robotRadius + obj.w/2 && distObj > 0) {
-           const pushDist = (robotRadius + obj.w/2) - distObj;
-           obj.x += (dx / distObj) * pushDist;
-           obj.y += (dy / distObj) * pushDist;
-       }
+    missionObjects.forEach(obj => {
+      if (robot.grabbedObject === obj) return;
+      const dx = obj.x-robot.x, dy = obj.y-robot.y, distObj = Math.hypot(dx,dy);
+      if (distObj < robotRadius + obj.w/2 && distObj > 0) {
+        const pushDist = (robotRadius+obj.w/2) - distObj;
+        obj.x += (dx/distObj)*pushDist; obj.y += (dy/distObj)*pushDist;
+      }
     });
-
-    // Rotate grabbed object relative to robot center
     if (robot.grabbedObject) {
-       const arNew = robot.angle * Math.PI/180;
-       robot.grabbedObject.x = robot.x + robot.grabOffsetX * Math.cos(arNew) - robot.grabOffsetY * Math.sin(arNew);
-       robot.grabbedObject.y = robot.y + robot.grabOffsetX * Math.sin(arNew) + robot.grabOffsetY * Math.cos(arNew);
+      const arNew = robot.angle*Math.PI/180;
+      robot.grabbedObject.x = robot.x + robot.grabOffsetX*Math.cos(arNew) - robot.grabOffsetY*Math.sin(arNew);
+      robot.grabbedObject.y = robot.y + robot.grabOffsetX*Math.sin(arNew) + robot.grabOffsetY*Math.cos(arNew);
     }
-
-    return cmdProgress>=Math.abs(cmd.degrees);
+    return cmdProgress >= Math.abs(cmd.degrees);
   }
+
   if (cmd.type==='line_follow') {
-    const cSensors = rbComponents.filter(c=>c.type==='color');
-    let err = 0, b1 = 255, b2 = 255;
-    if(cSensors.length >= 2) {
-      const wp1 = getSensorWorldPos(cSensors[0]), wp2 = getSensorWorldPos(cSensors[1]);
-      b1 = sampleBrightness(wp1.x, wp1.y); b2 = sampleBrightness(wp2.x, wp2.y);
-      err = b2 - b1; // Right(W) - Left(B) > 0 => drifted right => turn left (negative angle)
+    const cSensors = sensors.filter(c=>c.type==='color');
+    let err=0, b1=255, b2=255;
+    if (cSensors.length >= 2) {
+      const wp1=getSensorWorldPos(cSensors[0]), wp2=getSensorWorldPos(cSensors[1]);
+      b1=sampleBrightness(wp1.x,wp1.y); b2=sampleBrightness(wp2.x,wp2.y);
+      err = b2 - b1;
     }
-    
     const baseSpd = (cmd.speed/100) * PX_PER_SEC_100;
-    const turnRate = err * 0.5; // proportional tuning
-    robot.angle -= turnRate * dt; 
-
-    const arNew = robot.angle * Math.PI / 180;
+    robot.angle -= (err*0.5) * dt;
+    setMotorDrivePct(cmd.speed - err*0.1, cmd.speed + err*0.1);
+    const arNew = robot.angle*Math.PI/180;
     const dx = Math.sin(arNew)*baseSpd*dt, dy = -Math.cos(arNew)*baseSpd*dt;
-    robot.x+=dx; robot.y+=dy;
-    
-    // Move grabbed object along with robot
-    if (robot.grabbedObject) {
-       robot.grabbedObject.x += dx;
-       robot.grabbedObject.y += dy;
-    }
-    
+    robot.x += dx; robot.y += dy;
+    if (robot.grabbedObject) { robot.grabbedObject.x += dx; robot.grabbedObject.y += dy; }
     const dist = Math.hypot(dx,dy);
-    distTraveled+=dist; cmdProgress+=dist;
-
-    if(showTrail){ tCtx.fillStyle='rgba(239,68,68,0.3)'; tCtx.fillRect(robot.x,robot.y,3,3); }
-
-  if (cmd.condition==='degrees') return cmdProgress >= (cmd.degrees/360) * wheelCircumCm * pxPerCm;
-    if (cmd.condition==='cross') return (b1 < 90 && b2 < 90) || cmdProgress > (pxPerCm * 200);
+    distTraveled += dist; cmdProgress += dist;
+    if (showTrail) { tCtx.fillStyle='rgba(20,184,166,0.35)'; tCtx.fillRect(robot.x,robot.y,3,3); }
+    if (cmd.condition==='distance') return cmdProgress >= cmToPx(cmd.distanceCm);
+    if (cmd.condition==='cross') return (b1<90 && b2<90) || cmdProgress > (pxPerCm*200);
   }
+
   if (cmd.type==='arm_action') {
-     cmdProgress+=dt;
-     if (cmdProgress < cmd.duration) return false;
-     
-     if (cmd.action === 'grab') {
-        const robotRadius = Math.max(cfg.bw, cfg.bh) * 0.55; // Slightly larger grabbing radius
-        let closestObj = null;
-        let closestDist = Infinity;
-        simObjects.forEach(obj => {
-            const d = Math.hypot(robot.x - obj.x, robot.y - obj.y);
-            if (d < robotRadius + obj.w/2 && d < closestDist) {
-                closestObj = obj;
-                closestDist = d;
-            }
-        });
-        if (closestObj) {
-            robot.grabbedObject = closestObj;
-            // Calculate relative offset by unrotating current world pos
-            const dx = closestObj.x - robot.x;
-            const dy = closestObj.y - robot.y;
-            const arInv = -robot.angle * Math.PI/180;
-            robot.grabOffsetX = dx * Math.cos(arInv) - dy * Math.sin(arInv);
-            robot.grabOffsetY = dx * Math.sin(arInv) + dy * Math.cos(arInv);
-            addLog(`⚙ Arm Grabbed Object`);
-        } else {
-            addLog(`⚙ Arm Grab: No object in range`, 'wrn');
-        }
-     } else if (cmd.action === 'release') {
-        if (robot.grabbedObject) {
-            addLog(`⚙ Arm Released Object`);
-            robot.grabbedObject = null;
-        }
-     }
-     return true;
+    cmdProgress += dt;
+    if (cmdProgress < cmd.duration) return false;
+    if (cmd.action==='grab') {
+      const robotRadius = Math.max(cfg.bw, cfg.bh)*0.55;
+      let closest=null, closestDist=Infinity;
+      missionObjects.forEach(obj => {
+        const d = Math.hypot(robot.x-obj.x, robot.y-obj.y);
+        if (d < robotRadius+obj.w/2 && d < closestDist) { closest=obj; closestDist=d; }
+      });
+      if (closest) {
+        robot.grabbedObject = closest;
+        const dx=closest.x-robot.x, dy=closest.y-robot.y, arInv=-robot.angle*Math.PI/180;
+        robot.grabOffsetX = dx*Math.cos(arInv) - dy*Math.sin(arInv);
+        robot.grabOffsetY = dx*Math.sin(arInv) + dy*Math.cos(arInv);
+        addLog('⚙ Arm grabbed object', 'inf');
+      } else addLog('⚙ Arm grab: no object in range', 'wrn');
+    } else if (cmd.action==='release') {
+      if (robot.grabbedObject) { addLog('⚙ Arm released object', 'inf'); robot.grabbedObject=null; }
+    }
+    return true;
   }
-  if(cmd.type==='wait') { cmdProgress+=dt; return cmdProgress>=cmd.duration; }
-  return true; // Stop / Log
+
+  if (cmd.type==='wait') { cmdProgress += dt; return cmdProgress >= cmd.duration; }
+  return true;
 }
 
-function countCmds(){ document.getElementById('cmdCount').textContent=document.getElementById('codeArea').value.split('\n').length+' lines'; }
-document.getElementById('codeArea').addEventListener('input',countCmds);
-
-function addLog(msg, type='inf'){
-  const el=document.getElementById('consoleLog'), row=document.createElement('div'); row.className='log-row';
-  row.innerHTML=`<span class="log-${type}">${msg}</span>`; el.appendChild(row); el.scrollTop=el.scrollHeight;
-}
-function clearLog(){ document.getElementById('consoleLog').innerHTML=''; }
-function clearTrail(){ tCtx.clearRect(0,0,trailCanvas.width,trailCanvas.height); }
-function toggleTrail(){ showTrail=!showTrail; document.getElementById('btnTrail').classList.toggle('active',showTrail); }
-function togglePlaceMode(){ placeMode=!placeMode; document.body.classList.toggle('place-mode',placeMode); }
-function updateSpeed(v){ simSpeedMul=parseFloat(v); document.getElementById('speedVal').textContent=v+'x'; }
-function resetRobot(){ stopSim(); const s=getStartCfg(); robot.x=s.x; robot.y=s.y; robot.angle=s.a; clearTrail(); render(); }
-function switchTab(name){
-  document.querySelectorAll('.tab-pane').forEach(p=>p.classList.remove('active'));
-  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
-  document.getElementById('tab-'+name).classList.add('active');
-  const idx=['code','ev3','robot','builder'].indexOf(name);
-  if(idx>=0) document.querySelectorAll('.tab-btn')[idx].classList.add('active');
-  if(name==='builder') { rbCanvas.width=rbCanvas.parentElement.clientWidth; rbCanvas.height=rbCanvas.parentElement.clientHeight; rbRender(); rbRefreshCompList(); }
+function setMotorDrivePct(leftPct, rightPct) {
+  Object.keys(motors).forEach(p => {
+    if (motors[p].role==='left') setMotorPct(p, leftPct);
+    else if (motors[p].role==='right') setMotorPct(p, rightPct);
+  });
 }
 
-const EXAMPLES = {
-  linefollow:`#!/usr/bin/env python3
-
-def first_round():
-    log("Line follow start")
-    line_follow_degrees(speed=40, degrees=120)
-    line_follow_cross(speed=30)
-    turn(degrees=90, speed=30)
-    move_forward(speed=50, duration=1.0)
-
-def run():
-    first_round()
-    stop_motors()
-
-run()`,
-  square:`#!/usr/bin/env python3
-def run():
-    log("Square test")
-    move_forward(speed=50, duration=2.0)
-    turn(degrees=90, speed=30)
-    move_forward(speed=50, duration=2.0)
-    turn(degrees=90, speed=30)
-    stop_motors()
-run()`
-};
-function loadExample(n){ document.getElementById('codeArea').value=EXAMPLES[n]; countCmds(); addLog(`Loaded: ${n}`,'inf'); }
+function clearTrail() { tCtx.clearRect(0,0,planTrailCanvas.width,planTrailCanvas.height); }
+function toggleTrail() { showTrail=!showTrail; document.getElementById('btnTrail').classList.toggle('active', showTrail); }
+function updateSpeed(v) { simSpeedMul=parseFloat(v); document.getElementById('speedVal').textContent=v+'x'; }
+function resetRobot() {
+  stopSim();
+  const s=getStartCfg(); robot.x=s.x; robot.y=s.y; robot.angle=s.a; robot.grabbedObject=null;
+  clearTrail(); renderPlan();
+}
 
 // ══════════════════════════════════════════════════
-// RESIZER LOGIC
+// CONSOLE
 // ══════════════════════════════════════════════════
-const resizer = document.getElementById('leftResizer');
-let isResizingPanel = false;
+function addLog(msg, type='inf') {
+  const el=document.getElementById('consoleLog'), row=document.createElement('div');
+  row.className='log-row'; row.innerHTML=`<span class="log-${type}">${msg}</span>`;
+  el.appendChild(row); el.scrollTop=el.scrollHeight;
+}
+function clearLog() { document.getElementById('consoleLog').innerHTML=''; }
 
-resizer.addEventListener('pointerdown', (e) => {
-  isResizingPanel = true;
-  resizer.classList.add('dragging');
-  document.body.style.cursor = 'col-resize';
-  e.preventDefault();
-});
-
-window.addEventListener('pointermove', (e) => {
-  if (!isResizingPanel) return;
-  let newWidth = e.clientX;
-  if (newWidth < 280) newWidth = 280; // Min width
-  if (newWidth > window.innerWidth * 0.8) newWidth = window.innerWidth * 0.8; // Max 80% of screen
-  document.documentElement.style.setProperty('--left', newWidth + 'px');
-  resizeCanvases();
-});
-
-window.addEventListener('pointerup', () => {
-  if (isResizingPanel) {
-    isResizingPanel = false;
-    resizer.classList.remove('dragging');
-    document.body.style.cursor = '';
-  }
-});
-
-// Init
+// ══════════════════════════════════════════════════
+// INIT
+// ══════════════════════════════════════════════════
 initDefaultMat();
-render(); rbRefreshCompList(); rbRefreshMotors(); countCmds();
+renderMeasure();
+refreshMotorPorts(); refreshMotorCards(); rbRefreshCompList(); refreshSensorCards(); refreshObjectList(); refreshMeasList();
 </script>
 </body>
 </html>
